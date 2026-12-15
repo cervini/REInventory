@@ -59,7 +59,7 @@ function SortablePlayer({ id, name, isVisible, onVisibilityChange, onRemovePlaye
     );
 }
 
-export default function CampaignLayout({ campaign, inventories, playerProfiles, onClose }) {
+export default function CampaignLayout({ campaign, inventories, playerProfiles = {}, onClose }) {
     const initialOrder = useMemo(() => campaign.layout?.order || campaign.players || [], [campaign]);
     const [playerOrder, setPlayerOrder] = useState(initialOrder);
     const [visiblePlayers, setVisiblePlayers] = useState(campaign.layout?.visible || {});

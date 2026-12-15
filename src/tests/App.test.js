@@ -297,6 +297,26 @@ test('profile settings deletion uses the existing authenticated endpoint once an
   } finally { global.fetch = originalFetch; }
 });
 
+test('profile settings deletion targets the configured Firebase project id', async () => {
+  const originalFetch = global.fetch;
+  const originalProjectId = process.env.REACT_APP_PROJECT_ID;
+  process.env.REACT_APP_PROJECT_ID = 'reinventory-94505';
+  global.fetch = jest.fn().mockResolvedValue({ ok: true });
+  try {
+    renderProfileSettings();
+    userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
+    userEvent.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE{enter}');
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      'https://us-central1-reinventory-94505.cloudfunctions.net/deleteUserAccount',
+      { method: 'POST', headers: { Authorization: 'Bearer test-token' } }
+    ));
+  } finally {
+    global.fetch = originalFetch;
+    if (originalProjectId === undefined) delete process.env.REACT_APP_PROJECT_ID;
+    else process.env.REACT_APP_PROJECT_ID = originalProjectId;
+  }
+});
+
 test('profile settings separates server deletion failure from sign-out retry after confirmed deletion', async () => {
   const originalFetch = global.fetch;
   global.fetch = jest.fn().mockResolvedValueOnce({ ok: false, status: 500 }).mockResolvedValue({ ok: true });

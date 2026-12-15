@@ -123,7 +123,10 @@ export default function ProfileSettings({ user, userProfile, onClose }) {
           return;
         }
         const token = await currentUser.getIdToken();
-        const response = await fetch('https://us-central1-re-inventory-v2.cloudfunctions.net/deleteUserAccount', {
+        const projectId = process.env.REACT_APP_PROJECT_ID || 're-inventory-v2';
+        const deleteAccountUrl = process.env.REACT_APP_DELETE_ACCOUNT_URL ||
+          `https://us-central1-${projectId}.cloudfunctions.net/deleteUserAccount`;
+        const response = await fetch(deleteAccountUrl, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
         });

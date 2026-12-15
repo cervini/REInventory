@@ -13,7 +13,6 @@
     "@testing-library/user-event": "^13.5.0",
     "@unocss/reset": "^66.10.5",
     "firebase": "^11.10.0",
-    "firebase-admin": "^13.4.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-hot-toast": "^2.5.2",

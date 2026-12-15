@@ -9,7 +9,7 @@ import CompendiumBrowser from './CompendiumBrowser';
 import './Compendium.css';
 
 export default function Compendium({ onClose }) {
-  const { globalItems, customItems, loading, errors, retry } = useCompendium({ liveGlobal: true });
+  const { globalItems, customItems, loading, errors, retry } = useCompendium();
   const [selectedKey, setSelectedKey] = useState(null);
   const [showAddItem, setShowAddItem] = useState(false);
   const [activeTab, setActiveTab] = useState('custom');

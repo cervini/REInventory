@@ -248,13 +248,27 @@ export default function CampaignSelector({ onCampaignSelected }) {
     try {
       const inventoriesRef = collection(db, 'campaigns', campaignId, 'inventories');
       const inventorySnapshot = await getDocs(inventoriesRef);
-      
-      // Use a batched write to delete all sub-collection documents first
-      const batch = writeBatch(db);
-      inventorySnapshot.forEach(doc => {
-        batch.delete(doc.ref);
+      const inventoryDocs = [];
+      inventorySnapshot.forEach(invDoc => inventoryDocs.push(invDoc));
+
+      const refsToDelete = [];
+      const containerSnapshots = await Promise.all(
+        inventoryDocs.map(invDoc =>
+          getDocs(collection(db, 'campaigns', campaignId, 'inventories', invDoc.id, 'containers'))
+        )
+      );
+      containerSnapshots.forEach(containersSnap => {
+        containersSnap.forEach(containerDoc => refsToDelete.push(containerDoc.ref));
       });
-      await batch.commit();
+      inventoryDocs.forEach(invDoc => refsToDelete.push(invDoc.ref));
+
+      // Delete nested containers and inventories in safe chunks (Firestore max is 500 ops/batch)
+      const BATCH_LIMIT = 450;
+      for (let i = 0; i < refsToDelete.length; i += BATCH_LIMIT) {
+        const batch = writeBatch(db);
+        refsToDelete.slice(i, i + BATCH_LIMIT).forEach(ref => batch.delete(ref));
+        await batch.commit();
+      }
 
       // Now delete the main campaign document
       await deleteDoc(doc(db, 'campaigns', campaignId));

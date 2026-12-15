@@ -50,7 +50,6 @@ For a native app-like experience, you can install REInventory on your device's h
 - **Frontend:** React 19
 - **Backend & Hosting:** Firebase (Firestore, Authentication, Hosting)
 - **Drag & Drop:** @dnd-kit
-- **Styling:** Tailwind CSS
 - **Notifications:** React Hot Toast
 
 The application is built with real-time data synchronization using Firestore, offline capabilities through local state management, and a touch-friendly, accessible interface.

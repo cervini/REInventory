@@ -2,71 +2,102 @@
 
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
-const cors = require("cors")({ origin: true });
+const cors = require("cors")({origin: true});
 
 admin.initializeApp();
 const db = admin.firestore();
 
 /**
- * A Firebase Cloud Function triggered by an HTTPS request to permanently delete a user's account
- * and all associated data across the application. It verifies the user's auth token before proceeding.
- * It deletes:
- * - The Firebase Auth user.
- * - The user's document in the 'users' collection.
- * - The user's inventory from any campaigns they were a player in.
- * - Any campaigns owned by the user, along with all sub-collections.
- * @param {functions.https.Request} req - The HTTPS request object.
- * @param {functions.Response} res - The HTTPS response object.
+ * HTTPS Cloud Function to permanently delete a user's account and all
+ * associated Firestore data across the application.
+ *
+ * Deletes Firestore data BEFORE deleting the Firebase Auth user so that if
+ * cleanup fails, the user can safely retry without leaving orphaned records.
+ *
+ * Cleans up:
+ * - Campaigns owned by the user (recursively including inventories & bags).
+ * - User's inventory & bags in campaigns joined as a player, plus membership.
+ * - User's custom compendium (compendiums/{uid}/masterItems).
+ * - User's profile document (users/{uid}).
+ * - Firebase Auth user record (deleted last).
  */
 exports.deleteUserAccount = functions.https.onRequest((req, res) => {
-  // Manually handle CORS to allow requests from your website
   cors(req, res, async () => {
-    // Check for an authentication token in the request headers
-    if (!req.headers.authorization || !req.headers.authorization.startsWith('Bearer ')) {
-      console.error('No Firebase ID token was passed in the Authorization header.');
-      res.status(401).send({ error: { message: 'Unauthorized: No token provided.' } });
+    if (req.method !== "POST") {
+      res.status(405).send({error: {message: "Method Not Allowed."}});
       return;
     }
 
-    const idToken = req.headers.authorization.split('Bearer ')[1];
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      console.error("No Firebase ID token in Authorization header.");
+      res.status(401).send({
+        error: {message: "Unauthorized: No token provided."},
+      });
+      return;
+    }
+
+    const idToken = authHeader.split("Bearer ")[1];
+    let uid;
+    try {
+      const decodedToken = await admin.auth().verifyIdToken(idToken);
+      uid = decodedToken.uid;
+    } catch (error) {
+      console.error("Failed to verify Firebase ID token:", error);
+      res.status(401).send({
+        error: {message: "Unauthorized: Invalid or expired token."},
+      });
+      return;
+    }
 
     try {
-      // Manually verify the token
-      const decodedToken = await admin.auth().verifyIdToken(idToken);
-      const uid = decodedToken.uid;
+      // 1. Recursively delete campaigns owned by the user
+      //    (includes inventories and nested containers subcollections)
+      const ownedCampaignsQuery = await db.collection("campaigns")
+          .where("dmId", "==", uid).get();
+      const ownedCampaignIds = new Set();
 
-      // --- The rest of the deletion logic is the same ---
-      await admin.auth().deleteUser(uid);
-      const batch = db.batch();
-      const userDocRef = db.collection("users").doc(uid);
-      batch.delete(userDocRef);
-      const campaignsQuery = await db.collection("campaigns")
+      for (const campaignDoc of ownedCampaignsQuery.docs) {
+        ownedCampaignIds.add(campaignDoc.id);
+        await db.recursiveDelete(campaignDoc.ref);
+      }
+
+      // 2. Remove the user's inventory (and nested containers) from campaigns
+      //    where they were a player, and clean up campaign membership/layout
+      const joinedCampaignsQuery = await db.collection("campaigns")
           .where("players", "array-contains", uid).get();
-      campaignsQuery.forEach((campaignDoc) => {
-        const inventoryDocRef = campaignDoc.ref.collection("inventories").doc(uid);
-        batch.delete(inventoryDocRef);
-        batch.update(campaignDoc.ref, {
-          players: admin.firestore.FieldValue.arrayRemove(uid),
-        });
-      });
-       const ownedCampaignsQuery = await db.collection("campaigns")
-        .where("dmId", "==", uid).get();
-      const deleteSubcollectionsPromises = [];
-      ownedCampaignsQuery.forEach((campaignDoc) => {
-          const inventoriesRef = campaignDoc.ref.collection("inventories");
-          const deletePromise = inventoriesRef.get().then(invSnapshot => {
-              invSnapshot.forEach(doc => batch.delete(doc.ref));
-          });
-          deleteSubcollectionsPromises.push(deletePromise);
-          batch.delete(campaignDoc.ref);
-      });
-      await Promise.all(deleteSubcollectionsPromises);
-      await batch.commit();
 
-      res.status(200).send({ data: { success: true, message: "Account deleted successfully." } });
+      for (const campaignDoc of joinedCampaignsQuery.docs) {
+        if (ownedCampaignIds.has(campaignDoc.id)) continue;
+
+        const inventoryDocRef = campaignDoc.ref
+            .collection("inventories").doc(uid);
+        await db.recursiveDelete(inventoryDocRef);
+
+        await campaignDoc.ref.update({
+          "players": admin.firestore.FieldValue.arrayRemove(uid),
+          "layout.order": admin.firestore.FieldValue.arrayRemove(uid),
+          [`layout.visible.${uid}`]: admin.firestore.FieldValue.delete(),
+        });
+      }
+
+      // 3. Recursively delete the user's custom compendium
+      await db.recursiveDelete(db.collection("compendiums").doc(uid));
+
+      // 4. Delete the user's profile document
+      await db.recursiveDelete(db.collection("users").doc(uid));
+
+      // 5. Delete the Firebase Auth user LAST so retries work if step 1-4 fail
+      await admin.auth().deleteUser(uid);
+
+      res.status(200).send({
+        data: {success: true, message: "Account deleted successfully."},
+      });
     } catch (error) {
       console.error("Error during account deletion:", error);
-      res.status(500).send({ error: { message: "An internal error occurred." } });
+      res.status(500).send({
+        error: {message: "An internal error occurred."},
+      });
     }
   });
 });

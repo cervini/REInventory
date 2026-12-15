@@ -9,7 +9,7 @@ import LootPileSection from './LootPileSection';
 import MerchantSection from './MerchantSection';
 import InventoryActions from './InventoryActions';
 import { InventoryItemVisual } from './InventoryItem';
-import { arrangeContainerPositions, findFirstAvailableSlot, getContainerDropPosition, onOtherItem, outOfBounds } from '../../utils/gridUtils';
+import { arrangeContainerPositions, findFirstAvailableSlot, getContainerDropPosition, getGridKey, onOtherItem, outOfBounds } from '../../utils/gridUtils';
 import AddItem from '../items/AddItem';
 import ContextMenu from '../ui/ContextMenu';
 import SplitStack from './SplitStack';
@@ -17,7 +17,6 @@ import Spinner from '../ui/Spinner';
 import InventorySettings from './InventorySettings';
 import AddFromCompendium from '../compendium/AddFromCompendium';
 import { useCampaignStore } from '../../stores/useCampaignStore';
-import { usePlayerProfiles } from '../../hooks/usePlayerProfiles';
 import CampaignLayout from '../campaign/CampaignLayout';
 import { parseCostToCp, deductCurrency } from '../../utils/currencyUtils';
 import './InventoryGrid.css';
@@ -35,11 +34,9 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     toggleLootPileVisibility,
     createMerchant,
     deleteMerchant,
-    updateCurrency,
   } = useCampaignStore();
 
-  const { playerProfiles, isLoading: profilesLoading } = usePlayerProfiles(campaignId);
-  const isLoading = inventoriesLoading || profilesLoading;
+  const isLoading = inventoriesLoading;
 
   const isDM = campaign?.dmId === user?.uid;
   const lootEnabled = campaign?.layout?.lootEnabled !== false;
@@ -62,6 +59,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
   const gridRefs = useRef({});
   const containerOverlayRef = useRef(null);
   const arrangingRef = useRef(false);
+  const containerDimensionsRef = useRef({});
 
   useEffect(() => {
     fetchCampaign(campaignId);
@@ -69,13 +67,6 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
       clearCampaign();
     };
   }, [campaignId, fetchCampaign, clearCampaign]);
-
-  const containerStructureSignature = useMemo(() => {
-    return Object.values(inventories)
-      .flatMap(inv => Object.values(inv.containers || {}))
-      .map(c => `${c.id}-${c.gridWidth}-${c.gridHeight}`)
-      .join(',');
-  }, [inventories]);
 
   // Group inventories by type
   const { lootPileData, merchantData, playerInventories } = useMemo(() => {
@@ -120,6 +111,28 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     return [...ordered, ...unlisted].filter(([playerId]) => visible[playerId] ?? true);
 
   }, [campaign, playerInventories, user, isDM]);
+
+  const containerDimensions = useMemo(() => {
+    const dims = {};
+    orderedAndVisibleInventories.forEach(([playerId, inv]) => {
+      Object.values(inv.containers || {}).forEach((container) => {
+        dims[getGridKey(playerId, container.id)] = {
+          gridWidth: container.gridWidth,
+          gridHeight: container.gridHeight,
+        };
+      });
+    });
+    return dims;
+  }, [orderedAndVisibleInventories]);
+
+  containerDimensionsRef.current = containerDimensions;
+
+  const containerStructureSignature = useMemo(() => {
+    return Object.entries(containerDimensions)
+      .map(([key, { gridWidth, gridHeight }]) => `${key}:${gridWidth}x${gridHeight}`)
+      .sort()
+      .join(',');
+  }, [containerDimensions]);
 
   const toggleEquipped = (playerId) => {
     setShowEquipped(prev => ({ ...prev, [playerId]: !(prev[playerId] ?? false) }));
@@ -177,47 +190,40 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     const observers = [];
 
     /**
-     * Measures the dimensions of each inventory grid element whenever the component mounts
-     * or the container structure changes. The calculated cell size is used to render
+     * Measures the dimensions of each inventory grid element whenever the visible
+     * container structure changes. The calculated cell size is used to render
      * the drag overlay for items at the correct dimensions.
      */
-    Object.entries(gridRefs.current).forEach(([containerId, gridElement]) => {
+    Object.entries(gridRefs.current).forEach(([gridKey, gridElement]) => {
       if (gridElement) {
         const measure = () => {
-          let containerData;
-          for (const inv of Object.values(inventories)) {
-            if (inv.containers && inv.containers[containerId]) {
-              containerData = inv.containers[containerId];
-              break;
-            }
-          }
-
-          if (containerData) {
-            setCellSizes(prev => ({
-              ...prev,
-              [containerId]: {
-                width: gridElement.offsetWidth / containerData.gridWidth,
-                height: gridElement.offsetHeight / containerData.gridHeight,
+          const dims = containerDimensionsRef.current[gridKey];
+          if (dims && dims.gridWidth > 0 && dims.gridHeight > 0) {
+            const width = gridElement.offsetWidth / dims.gridWidth;
+            const height = gridElement.offsetHeight / dims.gridHeight;
+            setCellSizes(prev => {
+              if (prev[gridKey]?.width === width && prev[gridKey]?.height === height) {
+                return prev;
               }
-            }));
+              return {
+                ...prev,
+                [gridKey]: { width, height },
+              };
+            });
           }
         };
 
         const resizeObserver = new ResizeObserver(measure);
         resizeObserver.observe(gridElement);
         measure();
-        observers.push({ element: gridElement, observer: resizeObserver });
+        observers.push(resizeObserver);
       }
     });
 
     return () => {
-      observers.forEach(({ element, observer }) => {
-        if (element) {
-          observer.unobserve(element);
-        }
-      });
+      observers.forEach((observer) => observer.disconnect());
     };
-  }, [containerStructureSignature, inventories]);
+  }, [containerStructureSignature]);
 
   useEffect(() => {
     if (!isLoading && lootEnabled && inventories && !inventories['public-loot'] && isDM) {
@@ -293,7 +299,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
           label: 'Send to...',
           submenu: otherPlayers.map(targetId => ({
             // Show Character Name -> Profile Name -> ID
-            label: inventories[targetId]?.characterName || playerProfiles[targetId]?.displayName || targetId,
+            label: inventories[targetId]?.characterName || targetId,
             onClick: () => handleSendItem(item, source, playerId, targetId, containerId, isPlayerDM),
           })),
         });
@@ -304,7 +310,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     if (canEdit && item.stackable && item.quantity > 1) {
       availableActions.push({
         label: 'Split Stack',
-        onClick: () => handleStartSplit(item, playerId, containerId)
+        onClick: () => handleStartSplit(item, playerId, containerId, source)
       });
     }
 
@@ -400,12 +406,42 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     }
   };
 
+  const createBatchUpdater = () => {
+    const updates = new Map();
+    return {
+      addInventoryUpdate(playerId, fields) {
+        const key = `inv:${playerId}`;
+        const existing = updates.get(key) || {
+          ref: doc(db, "campaigns", campaignId, "inventories", playerId),
+          data: {},
+        };
+        Object.assign(existing.data, fields);
+        updates.set(key, existing);
+      },
+      addContainerUpdate(playerId, containerId, fields) {
+        const key = `cont:${playerId}:${containerId}`;
+        const existing = updates.get(key) || {
+          ref: doc(db, "campaigns", campaignId, "inventories", playerId, "containers", containerId),
+          data: {},
+        };
+        Object.assign(existing.data, fields);
+        updates.set(key, existing);
+      },
+      commit() {
+        const batch = writeBatch(db);
+        updates.forEach(({ ref, data }) => batch.update(ref, data));
+        return batch.commit();
+      },
+    };
+  };
+
   const handleUnequipItem = async (item, playerId) => {
     if (!item || !playerId) return;
 
     const originalInventories = inventories;
     const newInventories = JSON.parse(JSON.stringify(originalInventories));
     const playerInv = newInventories[playerId];
+    if (!playerInv) return;
 
     const itemIndex = playerInv.equippedItems?.findIndex(i => i.id === item.id);
     if (itemIndex === -1 || !playerInv.equippedItems) {
@@ -414,7 +450,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     }
     playerInv.equippedItems.splice(itemIndex, 1);
 
-    let placed = false;
+    let placedContainerId = null;
     const { x, y, ...itemToPlace } = item;
     if (playerInv.containers) {
       for (const container of Object.values(playerInv.containers)) {
@@ -422,36 +458,34 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
         const availableSlot = findFirstAvailableSlot(container.gridItems, itemToPlace, container.gridWidth, container.gridHeight);
         if (availableSlot) {
           container.gridItems.push({ ...itemToPlace, ...availableSlot });
-          placed = true;
+          placedContainerId = container.id;
           break;
         }
       }
     }
 
-    if (!placed) {
+    if (!placedContainerId) {
       if (!playerInv.trayItems) playerInv.trayItems = [];
       playerInv.trayItems.push(itemToPlace);
     }
 
     setInventoriesOptimistic(newInventories);
 
-    const batch = writeBatch(db);
-    const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
-
-    batch.update(playerInvRef, {
-      equippedItems: playerInv.equippedItems,
-      trayItems: playerInv.trayItems,
-    });
-
-    if (playerInv.containers) {
-      Object.values(playerInv.containers).forEach(container => {
-        const containerRef = doc(playerInvRef, 'containers', container.id);
-        batch.update(containerRef, { gridItems: container.gridItems });
+    const updater = createBatchUpdater();
+    if (placedContainerId) {
+      updater.addInventoryUpdate(playerId, { equippedItems: playerInv.equippedItems });
+      updater.addContainerUpdate(playerId, placedContainerId, {
+        gridItems: playerInv.containers[placedContainerId].gridItems,
+      });
+    } else {
+      updater.addInventoryUpdate(playerId, {
+        equippedItems: playerInv.equippedItems,
+        trayItems: playerInv.trayItems,
       });
     }
 
     try {
-      await batch.commit();
+      await updater.commit();
       toast.success(`${item.name} unequipped.`);
     } catch (error) {
       toast.error("Failed to unequip item. Reverting changes.");
@@ -465,9 +499,10 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
    * @param {object} item - The stackable item to be split.
    * @param {string} playerId - The ID of the item's owner.
    * @param {string} containerId - The ID of the container holding the item.
+   * @param {('grid'|'tray'|'equipped')} [source] - The location of the item.
    */
-  const handleStartSplit = (item, playerId, containerId) => {
-    setSplittingItem({ item, playerId, containerId });
+  const handleStartSplit = (item, playerId, containerId, source) => {
+    setSplittingItem({ item, playerId, containerId, source });
   };
 
   /**
@@ -475,7 +510,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
    * its `magicPropertiesVisible` flag to true in Firestore.
    * @param {object} item - The item to update.
    * @param {string} playerId - The ID of the item's owner.
-   * @param {('grid'|'tray')} source - The location of the item.
+   * @param {('grid'|'tray'|'equipped')} source - The location of the item.
    * @param {string} containerId - The ID of the container holding the item.
    */
   const handleRevealMagicProperties = async (item, playerId, source, containerId) => {
@@ -483,62 +518,80 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
 
     const updatedItem = { ...item, magicPropertiesVisible: true };
 
-    if (containerId && containerId !== 'tray') {
-      const containerDocRef = doc(db, "campaigns", campaignId, "inventories", playerId, "containers", containerId);
-      const currentContainer = inventories[playerId]?.containers?.[containerId];
-      if (!currentContainer) return;
+    try {
+      if (source === 'equipped') {
+        const playerInv = inventories[playerId];
+        if (!playerInv?.equippedItems) return;
+        const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
+        const updatedEquippedItems = playerInv.equippedItems.map(i => i.id === item.id ? updatedItem : i);
+        await updateDoc(playerInvRef, { equippedItems: updatedEquippedItems });
+      } else if (containerId && containerId !== 'tray' && containerId !== 'equipped') {
+        const containerDocRef = doc(db, "campaigns", campaignId, "inventories", playerId, "containers", containerId);
+        const currentContainer = inventories[playerId]?.containers?.[containerId];
+        if (!currentContainer) return;
 
-      let updatePayload = {};
-      if (source === 'grid') {
-        updatePayload.gridItems = currentContainer.gridItems.map(i => i.id === item.id ? updatedItem : i);
+        const updatePayload = source === 'grid'
+          ? { gridItems: (currentContainer.gridItems || []).map(i => i.id === item.id ? updatedItem : i) }
+          : { trayItems: (currentContainer.trayItems || []).map(i => i.id === item.id ? updatedItem : i) };
+        await updateDoc(containerDocRef, updatePayload);
+      } else if (source === 'tray') {
+        const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
+        const playerInv = inventories[playerId];
+        if (!playerInv?.trayItems) return;
+
+        const updatedTrayItems = playerInv.trayItems.map(i => i.id === item.id ? updatedItem : i);
+        await updateDoc(playerInvRef, { trayItems: updatedTrayItems });
       } else {
-        updatePayload.trayItems = currentContainer.trayItems.map(i => i.id === item.id ? updatedItem : i);
+        return;
       }
-      await updateDoc(containerDocRef, updatePayload);
-
-    } else if (source === 'tray') {
-      const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
-      const playerInv = inventories[playerId];
-      if (!playerInv?.trayItems) return;
-
-      const updatedTrayItems = playerInv.trayItems.map(i => i.id === item.id ? updatedItem : i);
-      await updateDoc(playerInvRef, { trayItems: updatedTrayItems });
+      toast.success(`Revealed properties for ${item.name}.`);
+    } catch (error) {
+      console.error("Failed to reveal magic properties:", error);
+      toast.error("Failed to reveal magic properties.");
     }
-    toast.success(`Revealed properties for ${item.name}.`);
   };
 
   /**
    * Deletes an item from an inventory.
    * @param {object} item - The item to delete.
    * @param {string} playerId - The ID of the item's owner.
-   * @param {('grid'|'tray')} source - The location of the item.
+   * @param {('grid'|'tray'|'equipped')} source - The location of the item.
    * @param {string} containerId - The ID of the container holding the item.
    */
   const handleDeleteItem = async (item, playerId, source, containerId) => {
     if (!item || !playerId || !source) return;
 
-    if (containerId && containerId !== 'tray') {
-      const containerDocRef = doc(db, "campaigns", campaignId, "inventories", playerId, "containers", containerId);
-      const currentContainer = inventories[playerId]?.containers?.[containerId];
-      if (!currentContainer) return;
+    try {
+      if (source === 'equipped') {
+        const playerInv = inventories[playerId];
+        if (!playerInv?.equippedItems) return;
+        const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
+        const updatedEquippedItems = playerInv.equippedItems.filter(i => i.id !== item.id);
+        await updateDoc(playerInvRef, { equippedItems: updatedEquippedItems });
+      } else if (containerId && containerId !== 'tray' && containerId !== 'equipped') {
+        const containerDocRef = doc(db, "campaigns", campaignId, "inventories", playerId, "containers", containerId);
+        const currentContainer = inventories[playerId]?.containers?.[containerId];
+        if (!currentContainer) return;
 
-      let updatePayload = {};
-      if (source === 'grid') {
-        updatePayload.gridItems = currentContainer.gridItems.filter(i => i.id !== item.id);
+        const updatePayload = source === 'grid'
+          ? { gridItems: (currentContainer.gridItems || []).filter(i => i.id !== item.id) }
+          : { trayItems: (currentContainer.trayItems || []).filter(i => i.id !== item.id) };
+        await updateDoc(containerDocRef, updatePayload);
+      } else if (source === 'tray') {
+        const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
+        const playerInv = inventories[playerId];
+        if (!playerInv?.trayItems) return;
+
+        const updatedTrayItems = playerInv.trayItems.filter(i => i.id !== item.id);
+        await updateDoc(playerInvRef, { trayItems: updatedTrayItems });
       } else {
-        updatePayload.trayItems = currentContainer.trayItems.filter(i => i.id !== item.id);
+        return;
       }
-      await updateDoc(containerDocRef, updatePayload);
-
-    } else if (source === 'tray') {
-      const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
-      const playerInv = inventories[playerId];
-      if (!playerInv?.trayItems) return;
-
-      const updatedTrayItems = playerInv.trayItems.filter(i => i.id !== item.id);
-      await updateDoc(playerInvRef, { trayItems: updatedTrayItems });
+      toast.success(`Deleted ${item.name}.`);
+    } catch (error) {
+      console.error("Failed to delete item:", error);
+      toast.error("Failed to delete item.");
     }
-    toast.success(`Deleted ${item.name}.`);
   };
 
   /**
@@ -683,7 +736,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
 
       try {
         await firestorePromise;
-        const targetName = playerInventory?.characterName || playerProfiles[finalPlayerId]?.displayName;
+        const targetName = playerInventory?.characterName || finalPlayerId;
         toast.success(`Added ${itemData.name} to ${targetName}.`);
       } catch (error) {
         toast.error("Failed to add item. Reverting changes.");
@@ -699,48 +752,87 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
 
   /**
    * Splits a stack of items into two. The new stack is placed in the first available
-   * grid slot or, if none is available, in the container's tray.
+   * grid slot or, if none is available (or when splitting from tray/equipped), in the
+   * inventory's visible Floor/Ground tray.
    * @param {number} splitAmount - The quantity for the new stack.
    */
   const handleSplitStack = async (splitAmount) => {
     if (!splittingItem) return;
 
-    const { item: originalItem, playerId, containerId } = splittingItem;
+    const { item: originalItem, playerId, containerId, source } = splittingItem;
     const amount = parseInt(splitAmount, 10);
 
     if (isNaN(amount) || amount <= 0 || amount >= originalItem.quantity) return;
 
-    const container = inventories[playerId].containers[containerId];
-    const containerDocRef = doc(db, "campaigns", campaignId, "inventories", playerId, "containers", containerId);
+    const playerInv = inventories[playerId];
+    if (!playerInv) return;
 
     const updatedOriginalItem = { ...originalItem, quantity: originalItem.quantity - amount };
-    const newItem = { ...originalItem, id: crypto.randomUUID(), quantity: amount };
+    const { x, y, ...baseNewItem } = originalItem;
+    const newItem = { ...baseNewItem, id: crypto.randomUUID(), quantity: amount };
 
-    const itemsForCollisionCheck = container.gridItems.map(i => i.id === originalItem.id ? updatedOriginalItem : i);
-    const availableSlot = findFirstAvailableSlot(itemsForCollisionCheck, newItem, container.gridWidth, container.gridHeight);
+    try {
+      const updater = createBatchUpdater();
+      const isEquipped = source === 'equipped' || containerId === 'equipped';
+      const isContainerSplit = !isEquipped && containerId && containerId !== 'tray' && playerInv.containers?.[containerId];
 
-    let finalGridItems = itemsForCollisionCheck;
-    let finalTrayItems = [...(container.trayItems || [])];
+      if (isEquipped) {
+        const updatedEquippedItems = (playerInv.equippedItems || []).map(i =>
+          i.id === originalItem.id ? updatedOriginalItem : i
+        );
+        const updatedTrayItems = [...(playerInv.trayItems || []), newItem];
+        updater.addInventoryUpdate(playerId, {
+          equippedItems: updatedEquippedItems,
+          trayItems: updatedTrayItems,
+        });
+        await updater.commit();
+      } else if (isContainerSplit) {
+        const container = playerInv.containers[containerId];
+        const containerGridItems = container.gridItems || [];
+        const originalItemInGrid = containerGridItems.some(i => i.id === originalItem.id);
+        const itemsForCollisionCheck = originalItemInGrid
+          ? containerGridItems.map(i => i.id === originalItem.id ? updatedOriginalItem : i)
+          : [...containerGridItems];
 
-    if (availableSlot) {
-      finalGridItems.push({ ...newItem, ...availableSlot });
-    } else {
-      const { x, y, ...trayItem } = newItem;
-      finalTrayItems.push(trayItem);
+        const availableSlot = findFirstAvailableSlot(itemsForCollisionCheck, newItem, container.gridWidth, container.gridHeight);
+
+        if (availableSlot) {
+          const finalGridItems = [...itemsForCollisionCheck, { ...newItem, ...availableSlot }];
+          const containerUpdate = { gridItems: finalGridItems };
+          if (!originalItemInGrid && Array.isArray(container.trayItems)) {
+            containerUpdate.trayItems = container.trayItems.map(i =>
+              i.id === originalItem.id ? updatedOriginalItem : i
+            );
+          }
+          updater.addContainerUpdate(playerId, containerId, containerUpdate);
+          await updater.commit();
+        } else {
+          // Grid is full — place split stack into the player's visible Floor / Ground tray
+          const containerUpdate = originalItemInGrid
+            ? { gridItems: itemsForCollisionCheck }
+            : { trayItems: (container.trayItems || []).map(i => i.id === originalItem.id ? updatedOriginalItem : i) };
+          updater.addContainerUpdate(playerId, containerId, containerUpdate);
+          updater.addInventoryUpdate(playerId, {
+            trayItems: [...(playerInv.trayItems || []), newItem],
+          });
+          await updater.commit();
+          toast.success(`No space in bag — moved split ${originalItem.name} to Floor / Ground.`);
+        }
+      } else {
+        // Splitting an item in the main Floor / Ground tray (or loot/merchant tray)
+        const updatedTrayItems = (playerInv.trayItems || []).map(i =>
+          i.id === originalItem.id ? updatedOriginalItem : i
+        );
+        updatedTrayItems.push(newItem);
+        updater.addInventoryUpdate(playerId, { trayItems: updatedTrayItems });
+        await updater.commit();
+      }
+
+      setSplittingItem(null);
+    } catch (error) {
+      console.error("Failed to split stack:", error);
+      toast.error("Failed to split stack.");
     }
-
-    const originalItemInGrid = container.gridItems.some(i => i.id === originalItem.id);
-    if (originalItemInGrid) {
-      finalGridItems = finalGridItems.map(i => i.id === originalItem.id ? updatedOriginalItem : i)
-    } else {
-      finalTrayItems = finalTrayItems.map(i => i.id === originalItem.id ? updatedOriginalItem : i)
-    }
-
-    await updateDoc(containerDocRef, {
-      gridItems: finalGridItems,
-      trayItems: finalTrayItems,
-    });
-    setSplittingItem(null);
   };
 
   /**
@@ -767,9 +859,11 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
 
     let dimensions = { width: 80, height: 80 };
 
-    if (source === 'grid' && containerId && gridRefs.current[containerId]) {
-      const gridElement = gridRefs.current[containerId];
-      const ownerId = active.data.current?.ownerId;
+    const ownerId = active.data.current?.ownerId;
+    const gridKey = getGridKey(ownerId, containerId);
+
+    if (source === 'grid' && ownerId && containerId && gridRefs.current[gridKey]) {
+      const gridElement = gridRefs.current[gridKey];
       const container = inventories[ownerId]?.containers?.[containerId];
 
       if (container) {
@@ -863,7 +957,53 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     }
     if (!item || !startPlayerId || !endPlayerId) return;
 
+    if (endPlayerId === 'public-loot' && !isDM) {
+      toast.error("Only the DM can add items to the Loot Pile.");
+      return;
+    }
+
+    if (inventories[endPlayerId]?.isMerchant && !isDM && startPlayerId !== endPlayerId) {
+      toast.error("Only the DM can add items to a Merchant.");
+      return;
+    }
+
+    const sourceInv = inventories[startPlayerId];
+    const targetInv = inventories[endPlayerId];
+    if (!sourceInv || !targetInv) return;
+
+    // Helper: validates affordability for Merchant purchases without mutating Firestore yet
+    const resolveMerchantPurchase = (transferredQty) => {
+      const isBuyingFromMerchant =
+        sourceInv.isMerchant &&
+        startPlayerId !== endPlayerId &&
+        endPlayerId !== campaign?.dmId &&
+        endPlayerId !== 'public-loot';
+      if (!isBuyingFromMerchant) {
+        return { allowed: true, newWallet: null };
+      }
+
+      const fullCostInCp = parseCostToCp(item.cost);
+      if (fullCostInCp <= 0) {
+        return { allowed: true, newWallet: null };
+      }
+
+      const totalQty = Number(item.quantity) || 1;
+      const chargedCp = transferredQty !== undefined && transferredQty < totalQty
+        ? Math.max(1, Math.round((fullCostInCp * transferredQty) / totalQty))
+        : fullCostInCp;
+
+      const playerWallet = targetInv.currency || { gp: 0, sp: 0, cp: 0 };
+      const newWallet = deductCurrency(playerWallet, chargedCp);
+      if (!newWallet) {
+        toast.error(`You cannot afford this item! Cost: ${item.cost}`);
+        return { allowed: false, newWallet: null };
+      }
+      return { allowed: true, newWallet };
+    };
+
     const newInventories = JSON.parse(JSON.stringify(inventories));
+    const startPlayerInv = newInventories[startPlayerId];
+    const endPlayerInv = newInventories[endPlayerId];
 
     const passiveItem = over.data.current?.item;
     if (item && passiveItem && item.id !== passiveItem.id && passiveItem.stackable && item.name === passiveItem.name && item.type === passiveItem.type) {
@@ -877,50 +1017,86 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
         return;
       }
 
-      const remainingQuantity = item.quantity - amountToTransfer;
+      // Check merchant payment BEFORE mutating or committing so stackable items cannot be stolen
+      const purchase = resolveMerchantPurchase(amountToTransfer);
+      if (!purchase.allowed) return;
 
-      const endPlayerInv = newInventories[endPlayerId];
+      const remainingQuantity = item.quantity - amountToTransfer;
+      const updater = createBatchUpdater();
+
       if (endDestination === 'grid') {
-        endPlayerInv.containers[endContainerId].gridItems.find(i => i.id === passiveItem.id).quantity += amountToTransfer;
+        const destContainer = endPlayerInv.containers?.[endContainerId];
+        const targetEntry = destContainer?.gridItems?.find(i => i.id === passiveItem.id);
+        if (!targetEntry) return;
+        targetEntry.quantity += amountToTransfer;
+        updater.addContainerUpdate(endPlayerId, endContainerId, { gridItems: destContainer.gridItems });
+      } else if (endDestination === 'equipped') {
+        const targetEntry = endPlayerInv.equippedItems?.find(i => i.id === passiveItem.id);
+        if (!targetEntry) return;
+        targetEntry.quantity += amountToTransfer;
+        updater.addInventoryUpdate(endPlayerId, { equippedItems: endPlayerInv.equippedItems });
       } else {
-        const targetTray = getTrayHolder(endPlayerInv, endContainerId, passiveItem.id).trayItems;
-        targetTray.find(i => i.id === passiveItem.id).quantity += amountToTransfer;
+        const destHolder = getTrayHolder(endPlayerInv, endContainerId, passiveItem.id);
+        const targetEntry = destHolder.trayItems?.find(i => i.id === passiveItem.id);
+        if (!targetEntry) return;
+        targetEntry.quantity += amountToTransfer;
+        if (destHolder === endPlayerInv) {
+          updater.addInventoryUpdate(endPlayerId, { trayItems: endPlayerInv.trayItems });
+        } else {
+          updater.addContainerUpdate(endPlayerId, destHolder.id, { trayItems: destHolder.trayItems });
+        }
       }
 
-      const startPlayerInv = newInventories[startPlayerId];
-      if (remainingQuantity <= 0) {
-        if (startSource === 'grid') {
-          startPlayerInv.containers[startContainerId].gridItems = startPlayerInv.containers[startContainerId].gridItems.filter(i => i.id !== item.id);
+      if (startSource === 'grid') {
+        const srcContainer = startPlayerInv.containers?.[startContainerId];
+        if (!srcContainer?.gridItems) return;
+        if (remainingQuantity <= 0) {
+          srcContainer.gridItems = srcContainer.gridItems.filter(i => i.id !== item.id);
         } else {
-          const holder = getTrayHolder(startPlayerInv, startContainerId, item.id);
-          holder.trayItems = holder.trayItems.filter(i => i.id !== item.id);
+          const sourceEntry = srcContainer.gridItems.find(i => i.id === item.id);
+          if (!sourceEntry) return;
+          sourceEntry.quantity = remainingQuantity;
         }
+        updater.addContainerUpdate(startPlayerId, startContainerId, { gridItems: srcContainer.gridItems });
+      } else if (startSource === 'equipped') {
+        if (!startPlayerInv.equippedItems) return;
+        if (remainingQuantity <= 0) {
+          startPlayerInv.equippedItems = startPlayerInv.equippedItems.filter(i => i.id !== item.id);
+        } else {
+          const sourceEntry = startPlayerInv.equippedItems.find(i => i.id === item.id);
+          if (!sourceEntry) return;
+          sourceEntry.quantity = remainingQuantity;
+        }
+        updater.addInventoryUpdate(startPlayerId, { equippedItems: startPlayerInv.equippedItems });
       } else {
-        if (startSource === 'grid') {
-          startPlayerInv.containers[startContainerId].gridItems.find(i => i.id === item.id).quantity = remainingQuantity;
+        const srcHolder = getTrayHolder(startPlayerInv, startContainerId, item.id);
+        if (!srcHolder.trayItems) return;
+        if (remainingQuantity <= 0) {
+          srcHolder.trayItems = srcHolder.trayItems.filter(i => i.id !== item.id);
         } else {
-          const sourceTray = getTrayHolder(startPlayerInv, startContainerId, item.id).trayItems;
-          sourceTray.find(i => i.id === item.id).quantity = remainingQuantity;
+          const sourceEntry = srcHolder.trayItems.find(i => i.id === item.id);
+          if (!sourceEntry) return;
+          sourceEntry.quantity = remainingQuantity;
         }
+        if (srcHolder === startPlayerInv) {
+          updater.addInventoryUpdate(startPlayerId, { trayItems: startPlayerInv.trayItems });
+        } else {
+          updater.addContainerUpdate(startPlayerId, srcHolder.id, { trayItems: srcHolder.trayItems });
+        }
+      }
+
+      if (purchase.newWallet) {
+        endPlayerInv.currency = purchase.newWallet;
+        updater.addInventoryUpdate(endPlayerId, { currency: purchase.newWallet });
       }
 
       setInventoriesOptimistic(newInventories);
 
-      const batch = writeBatch(db);
-      const sourceInvRef = doc(db, 'campaigns', campaignId, 'inventories', startPlayerId);
-      const targetInvRef = doc(db, 'campaigns', campaignId, 'inventories', endPlayerId);
-
-      batch.update(sourceInvRef, { trayItems: newInventories[startPlayerId].trayItems });
-      Object.values(newInventories[startPlayerId].containers).forEach(c => batch.update(doc(sourceInvRef, 'containers', c.id), { gridItems: c.gridItems, trayItems: c.trayItems }));
-
-      if (startPlayerId !== endPlayerId) {
-        batch.update(targetInvRef, { trayItems: newInventories[endPlayerId].trayItems });
-        Object.values(newInventories[endPlayerId].containers).forEach(c => batch.update(doc(targetInvRef, 'containers', c.id), { gridItems: c.gridItems, trayItems: c.trayItems }));
-      }
-
       try {
-        await batch.commit();
-        toast.success(`Stacked ${amountToTransfer} ${item.name}.`);
+        await updater.commit();
+        toast.success(purchase.newWallet
+          ? `Bought & stacked ${amountToTransfer} ${item.name}.`
+          : `Stacked ${amountToTransfer} ${item.name}.`);
       } catch (error) {
         toast.error("Failed to stack items. Reverting.");
         console.error("Firestore batch write failed:", error);
@@ -929,61 +1105,48 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
       return;
     }
 
-    // --- MERCHANT LOGIC (Buying) ---
-    const sourceInv = inventories[startPlayerId];
-    if (sourceInv?.isMerchant && startPlayerId !== endPlayerId) {
-      // We are dragging FROM a merchant TO someone else
-      const costInCp = parseCostToCp(item.cost);
-      const playerWallet = inventories[endPlayerId]?.currency || { gp: 0, sp: 0, cp: 0 };
-
-      if (costInCp > 0) {
-        // Check affordability
-        const newWallet = deductCurrency(playerWallet, costInCp);
-
-        if (!newWallet) {
-          toast.error(`You cannot afford this item! Cost: ${item.cost}`);
-          setActiveItem(null); // Cancel drag visual
-          return; // STOP the drag
-        }
-
-        // Execute Payment
-        // Note: We use optimistic updates for the item, but let's fire the wallet update now
-        updateCurrency(campaignId, endPlayerId, newWallet);
-        toast.success(`Bought for ${item.cost}.`);
-      }
-    }
+    // Validate merchant affordability before moving anything
+    const purchase = resolveMerchantPurchase();
+    if (!purchase.allowed) return;
 
     let movedItem = null;
-    const startPlayerInv = newInventories[startPlayerId];
-    const endPlayerInv = newInventories[endPlayerId];
-    if (!startPlayerInv || !endPlayerInv) return;
-
-    if (endPlayerId === 'public-loot' && !isDM) {
-      toast.error("Only the DM can add items to the Loot Pile.");
-      return;
-    }
+    const updater = createBatchUpdater();
 
     if (startSource === 'grid') {
       const sourceContainer = startPlayerInv.containers?.[startContainerId];
       if (!sourceContainer?.gridItems) return;
       const itemIndex = sourceContainer.gridItems.findIndex(i => i.id === item.id);
       if (itemIndex > -1) [movedItem] = sourceContainer.gridItems.splice(itemIndex, 1);
+      if (movedItem) {
+        updater.addContainerUpdate(startPlayerId, startContainerId, { gridItems: sourceContainer.gridItems });
+      }
     } else if (startSource === 'equipped') {
       if (!startPlayerInv.equippedItems) return;
       const itemIndex = startPlayerInv.equippedItems.findIndex(i => i.id === item.id);
       if (itemIndex > -1) [movedItem] = startPlayerInv.equippedItems.splice(itemIndex, 1);
+      if (movedItem) {
+        updater.addInventoryUpdate(startPlayerId, { equippedItems: startPlayerInv.equippedItems });
+      }
     } else {
-      const sourceTray = getTrayHolder(startPlayerInv, startContainerId, item.id).trayItems;
-      if (!sourceTray) return;
-      const itemIndex = sourceTray.findIndex(i => i.id === item.id);
-      if (itemIndex > -1) [movedItem] = sourceTray.splice(itemIndex, 1);
+      const srcHolder = getTrayHolder(startPlayerInv, startContainerId, item.id);
+      if (!srcHolder.trayItems) return;
+      const itemIndex = srcHolder.trayItems.findIndex(i => i.id === item.id);
+      if (itemIndex > -1) [movedItem] = srcHolder.trayItems.splice(itemIndex, 1);
+      if (movedItem) {
+        if (srcHolder === startPlayerInv) {
+          updater.addInventoryUpdate(startPlayerId, { trayItems: startPlayerInv.trayItems });
+        } else {
+          updater.addContainerUpdate(startPlayerId, srcHolder.id, { trayItems: srcHolder.trayItems });
+        }
+      }
     }
     if (!movedItem) return;
 
     if (endDestination === 'grid') {
       const endContainer = endPlayerInv.containers?.[endContainerId];
       if (!endContainer) return;
-      const gridElement = gridRefs.current[endContainerId];
+      if (!endContainer.gridItems) endContainer.gridItems = [];
+      const gridElement = gridRefs.current[getGridKey(endPlayerId, endContainerId)];
       if (!gridElement) return;
       const { gridWidth, gridHeight } = endContainer;
       const cellSize = { width: gridElement.offsetWidth / gridWidth, height: gridElement.offsetHeight / gridHeight };
@@ -994,62 +1157,42 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
       if (outOfBounds(finalPos.x, finalPos.y, movedItem, gridWidth, gridHeight) || endContainer.gridItems.some(other => onOtherItem(finalPos.x, finalPos.y, movedItem, other))) {
         finalPos = findFirstAvailableSlot(endContainer.gridItems, movedItem, gridWidth, gridHeight);
       }
-      if (finalPos) {
-        endContainer.gridItems.push({ ...movedItem, ...finalPos });
-      } else {
+      if (!finalPos) {
         toast.error("No space in destination!");
-        const holder = getTrayHolder(startPlayerInv, startContainerId);
-        if (!holder.trayItems) holder.trayItems = [];
-        holder.trayItems.push(movedItem);
+        return;
       }
+      endContainer.gridItems.push({ ...movedItem, ...finalPos });
+      updater.addContainerUpdate(endPlayerId, endContainerId, { gridItems: endContainer.gridItems });
     } else {
       const { x, y, ...trayItem } = movedItem;
       if (endDestination === 'equipped') {
         if (!endPlayerInv.equippedItems) endPlayerInv.equippedItems = [];
         endPlayerInv.equippedItems.push(trayItem);
+        updater.addInventoryUpdate(endPlayerId, { equippedItems: endPlayerInv.equippedItems });
       } else {
-        const holder = getTrayHolder(endPlayerInv, endContainerId);
-        if (!holder.trayItems) holder.trayItems = [];
-        holder.trayItems.push(trayItem);
+        const destHolder = getTrayHolder(endPlayerInv, endContainerId);
+        if (!destHolder.trayItems) destHolder.trayItems = [];
+        destHolder.trayItems.push(trayItem);
+        if (destHolder === endPlayerInv) {
+          updater.addInventoryUpdate(endPlayerId, { trayItems: endPlayerInv.trayItems });
+        } else {
+          updater.addContainerUpdate(endPlayerId, destHolder.id, { trayItems: destHolder.trayItems });
+        }
       }
+    }
+
+    if (purchase.newWallet) {
+      endPlayerInv.currency = purchase.newWallet;
+      updater.addInventoryUpdate(endPlayerId, { currency: purchase.newWallet });
     }
 
     setInventoriesOptimistic(newInventories);
 
-    const batch = writeBatch(db);
-    const finalSourceInventory = newInventories[startPlayerId];
-    const finalEndInventory = newInventories[endPlayerId];
-
-    const sourcePlayerInvRef = doc(db, "campaigns", campaignId, "inventories", startPlayerId);
-    batch.update(sourcePlayerInvRef, {
-      trayItems: finalSourceInventory.trayItems || [],
-      equippedItems: finalSourceInventory.equippedItems || [],
-    });
-    Object.values(finalSourceInventory.containers).forEach(container => {
-      const containerRef = doc(sourcePlayerInvRef, 'containers', container.id);
-      batch.update(containerRef, {
-        gridItems: container.gridItems || [],
-        trayItems: container.trayItems || []
-      });
-    });
-
-    if (startPlayerId !== endPlayerId) {
-      const endPlayerInvRef = doc(db, "campaigns", campaignId, "inventories", endPlayerId);
-      batch.update(endPlayerInvRef, {
-        trayItems: finalEndInventory.trayItems || [],
-        equippedItems: finalEndInventory.equippedItems || [],
-      });
-      Object.values(finalEndInventory.containers).forEach(container => {
-        const containerRef = doc(endPlayerInvRef, 'containers', container.id);
-        batch.update(containerRef, {
-          gridItems: container.gridItems || [],
-          trayItems: container.trayItems || []
-        });
-      });
-    }
-
     try {
-      await batch.commit();
+      await updater.commit();
+      if (purchase.newWallet) {
+        toast.success(`Bought for ${item.cost}.`);
+      }
     } catch (error) {
       toast.error("Failed to move item. Reverting changes.");
       console.error("Firestore batch write failed:", error);
@@ -1079,19 +1222,31 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
       return;
     }
 
-    // --- 1. Remove from Source ---
-    if (sourceInventory.equippedItems) {
+    const updater = createBatchUpdater();
+
+    // --- 1. Remove from Source (only queue writes for mutated docs) ---
+    if (sourceInventory.equippedItems?.some(i => i.id === item.id)) {
       sourceInventory.equippedItems = sourceInventory.equippedItems.filter(i => i.id !== item.id);
+      updater.addInventoryUpdate(sourcePlayerId, { equippedItems: sourceInventory.equippedItems });
     }
-    if (sourceInventory.trayItems) {
+    if (sourceInventory.trayItems?.some(i => i.id === item.id)) {
       sourceInventory.trayItems = sourceInventory.trayItems.filter(i => i.id !== item.id);
+      updater.addInventoryUpdate(sourcePlayerId, { trayItems: sourceInventory.trayItems });
     }
-    if (sourceInventory.containers) {
-      Object.values(sourceInventory.containers).forEach(container => {
-        if (container.gridItems) container.gridItems = container.gridItems.filter(i => i.id !== item.id);
-        if (container.trayItems) container.trayItems = container.trayItems.filter(i => i.id !== item.id);
-      });
-    }
+    Object.values(sourceInventory.containers || {}).forEach(container => {
+      const updateFields = {};
+      if (container.gridItems?.some(i => i.id === item.id)) {
+        container.gridItems = container.gridItems.filter(i => i.id !== item.id);
+        updateFields.gridItems = container.gridItems;
+      }
+      if (container.trayItems?.some(i => i.id === item.id)) {
+        container.trayItems = container.trayItems.filter(i => i.id !== item.id);
+        updateFields.trayItems = container.trayItems;
+      }
+      if (Object.keys(updateFields).length > 0) {
+        updater.addContainerUpdate(sourcePlayerId, container.id, updateFields);
+      }
+    });
 
     // --- 2. Add to Target ---
     const { x, y, ...itemForTray } = item;
@@ -1099,38 +1254,15 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     // SIMPLIFIED: Always send to the main tray (Floor/Ground), whether it's a Player or DM.
     if (!targetInventory.trayItems) targetInventory.trayItems = [];
     targetInventory.trayItems.push(itemForTray);
+    updater.addInventoryUpdate(targetPlayerId, { trayItems: targetInventory.trayItems });
 
     // Optimistic Update
     setInventoriesOptimistic(newInventories);
 
     // --- 3. Save to Firestore ---
-    const batch = writeBatch(db);
-    const sourcePlayerInvRef = doc(db, "campaigns", campaignId, "inventories", sourcePlayerId);
-    const targetPlayerInvRef = doc(db, "campaigns", campaignId, "inventories", targetPlayerId);
-
-    // Update Source
-    batch.update(sourcePlayerInvRef, {
-      trayItems: newInventories[sourcePlayerId].trayItems || [],
-      equippedItems: newInventories[sourcePlayerId].equippedItems || []
-    });
-    if (newInventories[sourcePlayerId].containers) {
-      Object.values(newInventories[sourcePlayerId].containers).forEach(c => {
-        batch.update(doc(sourcePlayerInvRef, 'containers', c.id), {
-          gridItems: c.gridItems || [],
-          trayItems: c.trayItems || []
-        });
-      });
-    }
-
-    // Update Target (We only need to update the main doc since we pushed to trayItems)
-    batch.update(targetPlayerInvRef, {
-      trayItems: newInventories[targetPlayerId].trayItems || [],
-      equippedItems: newInventories[targetPlayerId].equippedItems || []
-    });
-
     try {
-      await batch.commit();
-      const targetName = targetInventory.characterName || playerProfiles[targetPlayerId]?.displayName;
+      await updater.commit();
+      const targetName = targetInventory.characterName || targetPlayerId;
       toast.success(`Sent ${item.name} to ${targetName}.`);
     } catch (error) {
       console.error("Failed to send item:", error);
@@ -1185,48 +1317,54 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
   const handleRotateItem = async (item, playerId, containerId) => {
     if (!item || !playerId || !containerId) return;
 
+    const originalInventories = inventories;
     const newInventories = JSON.parse(JSON.stringify(inventories));
     const inventory = newInventories[playerId];
     const container = inventory?.containers?.[containerId];
     if (!container) return;
 
     const rotatedItem = { ...item, w: item.h, h: item.w };
-    const otherItems = container.gridItems.filter(i => i.id !== item.id);
+    const otherItems = (container.gridItems || []).filter(i => i.id !== item.id);
 
     const canStayInPlace = !outOfBounds(rotatedItem.x, rotatedItem.y, rotatedItem, container.gridWidth, container.gridHeight) &&
       !otherItems.some(other => onOtherItem(rotatedItem.x, rotatedItem.y, rotatedItem, other));
 
+    let movedToTray = false;
+    let feedback = { type: 'success', message: `Rotated ${item.name}.` };
+
     if (canStayInPlace) {
       container.gridItems = container.gridItems.map(i => i.id === item.id ? rotatedItem : i);
-      toast.success(`Rotated ${item.name}.`);
     } else {
       const availableSlot = findFirstAvailableSlot(otherItems, rotatedItem, container.gridWidth, container.gridHeight);
       if (availableSlot) {
         container.gridItems = [...otherItems, { ...rotatedItem, ...availableSlot }];
-        toast.success(`Rotated ${item.name} and moved it to a new slot.`);
+        feedback = { type: 'success', message: `Rotated ${item.name} and moved it to a new slot.` };
       } else {
         const { x, y, ...trayItem } = rotatedItem;
         container.gridItems = otherItems;
         if (!inventory.trayItems) inventory.trayItems = [];
         inventory.trayItems.push(trayItem);
-        toast.error(`No space to rotate ${item.name}. Moved it to the tray.`);
+        movedToTray = true;
+        feedback = { type: 'error', message: `No space to rotate ${item.name}. Moved it to the tray.` };
       }
     }
 
-    const batch = writeBatch(db);
-    const playerDocRef = doc(db, 'campaigns', campaignId, 'inventories', playerId);
+    setInventoriesOptimistic(newInventories);
 
-    batch.update(playerDocRef, { trayItems: inventory.trayItems || [] });
+    const updater = createBatchUpdater();
+    updater.addContainerUpdate(playerId, containerId, { gridItems: container.gridItems });
+    if (movedToTray) {
+      updater.addInventoryUpdate(playerId, { trayItems: inventory.trayItems });
+    }
 
-    Object.values(inventory.containers).forEach(c => {
-      const containerRef = doc(playerDocRef, 'containers', c.id);
-      batch.update(containerRef, {
-        gridItems: c.gridItems || [],
-        trayItems: c.trayItems || []
-      });
-    });
-
-    await batch.commit();
+    try {
+      await updater.commit();
+      toast[feedback.type](feedback.message);
+    } catch (error) {
+      console.error("Failed to rotate item:", error);
+      toast.error("Failed to rotate item. Reverting changes.");
+      setInventoriesOptimistic(originalInventories);
+    }
   };
 
   const sensors = useSensors(
@@ -1326,7 +1464,6 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
           players={Object.keys(inventories)}
           dmId={campaign?.dmId}
           inventories={inventories}
-          playerProfiles={playerProfiles}
           onAddItem={handleAddItem}
           user={user}
         />
@@ -1346,7 +1483,6 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
         <CampaignLayout
           campaign={{ id: campaignId, ...campaign }}
           inventories={inventories}
-          playerProfiles={playerProfiles}
           onClose={() => setShowLayoutSettings(false)}
         />
       )}
@@ -1458,7 +1594,6 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
                 playerId={playerId}
                 inventoryData={inventoryData}
                 campaign={campaign}
-                playerProfiles={playerProfiles}
                 user={user}
                 setEditingSettings={setEditingSettings}
                 cellSizes={cellSizes}

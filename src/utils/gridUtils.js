@@ -8,7 +8,7 @@
  * @returns {boolean} true if `item` has at least a tile out of the inventory
  */
 export function outOfBounds(X, Y, item, gridWidth, gridHeight) {
-  if (X < 0 || X > gridWidth - item.w || Y < 0 || Y > gridHeight - item.h) {
+  if (!Number.isFinite(X) || !Number.isFinite(Y) || X < 0 || X > gridWidth - item.w || Y < 0 || Y > gridHeight - item.h) {
     return true;
   }
   return false;
@@ -86,6 +86,10 @@ export function arrangeContainerPositions(containers, availableWidth, gap = 16) 
     rowHeight = Math.max(rowHeight, container.height);
     return position;
   });
+}
+
+export function getGridKey(playerId, containerId) {
+  return `${playerId}|${containerId}`;
 }
 
 export function getContainerDropPosition(canvasElement, overlayRect, { unbounded = false } = {}) {

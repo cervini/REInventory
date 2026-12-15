@@ -2,6 +2,7 @@ import React from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import PlayerInventoryGrid from './PlayerInventoryGrid';
+import { getGridKey } from '../../utils/gridUtils';
 import './InventoryGrid.css';
 
 export default function DraggableContainerCard({ container, playerId, isViewerDM, onContextMenu, cellSizes, gridRefs, isDraggable }) {
@@ -19,6 +20,8 @@ export default function DraggableContainerCard({ container, playerId, isViewerDM
     opacity: isDragging ? 0 : 1,
     zIndex: isDragging ? 50 : 10,
   };
+
+  const gridKey = getGridKey(playerId, container.id);
 
   return (
     <div
@@ -51,8 +54,14 @@ export default function DraggableContainerCard({ container, playerId, isViewerDM
           containerId={container.id}
           onContextMenu={onContextMenu}
           playerId={playerId}
-          setGridRef={(node) => (gridRefs.current[container.id] = node)}
-          cellSize={cellSizes[container.id]}
+          setGridRef={(node) => {
+            if (node) {
+              gridRefs.current[gridKey] = node;
+            } else {
+              delete gridRefs.current[gridKey];
+            }
+          }}
+          cellSize={cellSizes[gridKey]}
           isViewerDM={isViewerDM}
         />
       </div>

@@ -7,7 +7,7 @@ import WeightCounter from './WeightCounter';
 import './InventoryGrid.css';
 
 export default function PlayerInventory({
-  playerId, inventoryData, campaign, playerProfiles, user,
+  playerId, inventoryData, campaign, playerProfiles = {}, user,
   setEditingSettings, cellSizes, gridRefs, onContextMenu, onToggleEquipped, isEquippedVisible,
   isLootPile = false, onArrangeContainers, isArrangingContainers = false
 }) {

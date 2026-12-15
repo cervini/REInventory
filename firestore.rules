@@ -1,0 +1,161 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Global Helper Functions ---
+    function isLoggedIn() {
+      return request.auth != null;
+    }
+
+    // --- User Data ---
+    match /users/{userId} {
+      allow read, create, update, delete: if isLoggedIn() && request.auth.uid == userId;
+    }
+
+    match /compendiums/{userId}/{path=**} {
+      allow read, write: if isLoggedIn() && request.auth.uid == userId;
+    }
+
+    // --- Shared Game Data ---
+    match /globalCompendium/{itemId} {
+      allow read: if isLoggedIn();
+      allow write: if false;
+    }
+
+    match /starterPacks/{packId} {
+      allow read: if isLoggedIn();
+      allow write: if false;
+    }
+
+    // --- Campaign Rules ---
+    match /campaigns/{campaignId} {
+
+      // Campaign-level helpers (use resource.data directly to avoid extra billed get() reads)
+      function isCampaignDM() {
+        return request.auth.uid == resource.data.dmId;
+      }
+
+      function isSelfJoiningCampaign() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'layout'])
+          && request.resource.data.players is list
+          && request.resource.data.players.size() <= 50
+          && (
+            (
+              !(request.auth.uid in resource.data.players)
+              && request.resource.data.players.hasAll(resource.data.players)
+              && request.resource.data.players.size() == resource.data.players.size() + 1
+              && request.auth.uid in request.resource.data.players
+            )
+            ||
+            (
+              // Allow idempotent retry if character setup failed after joining
+              request.auth.uid in resource.data.players
+              && request.resource.data.players == resource.data.players
+            )
+          );
+      }
+
+      function isSelfLeavingCampaign() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'layout'])
+          && request.auth.uid in resource.data.players
+          && !(request.auth.uid in request.resource.data.players)
+          && resource.data.players.hasAll(request.resource.data.players)
+          && request.resource.data.players.size() == resource.data.players.size() - 1;
+      }
+
+      // Single-doc get is allowed so authenticated users can join via secret join code,
+      // while list queries are restricted to campaigns the user owns or belongs to.
+      allow get: if isLoggedIn();
+      allow list: if isLoggedIn() && (
+        resource.data.dmId == request.auth.uid ||
+        request.auth.uid in resource.data.players
+      );
+
+      allow create: if isLoggedIn()
+        && request.resource.data.dmId == request.auth.uid
+        && request.resource.data.players is list
+        && request.auth.uid in request.resource.data.players
+        && request.resource.data.players.size() <= 50;
+
+      allow update: if isLoggedIn() && (
+        (isCampaignDM() && request.resource.data.dmId == resource.data.dmId)
+        || isSelfJoiningCampaign()
+        || isSelfLeavingCampaign()
+      );
+
+      allow delete: if isLoggedIn() && isCampaignDM();
+
+      // Subcollection helpers (read parent campaign doc once per rule evaluation)
+      function parentCampaign() {
+        return get(/databases/$(database)/documents/campaigns/$(campaignId)).data;
+      }
+
+      function isSubcollectionDM() {
+        return request.auth.uid == parentCampaign().dmId;
+      }
+
+      function isPlayerInCampaign() {
+        let campaign = parentCampaign();
+        return request.auth.uid == campaign.dmId || request.auth.uid in campaign.players;
+      }
+
+      function validInventorySize() {
+        return (!('trayItems' in request.resource.data) || (request.resource.data.trayItems is list && request.resource.data.trayItems.size() <= 200))
+          && (!('equippedItems' in request.resource.data) || (request.resource.data.equippedItems is list && request.resource.data.equippedItems.size() <= 100));
+      }
+
+      function validContainerSize() {
+        return (!('gridItems' in request.resource.data) || (request.resource.data.gridItems is list && request.resource.data.gridItems.size() <= 200))
+          && (!('trayItems' in request.resource.data) || (request.resource.data.trayItems is list && request.resource.data.trayItems.size() <= 200))
+          && (!('gridWidth' in request.resource.data) || (request.resource.data.gridWidth is number && request.resource.data.gridWidth >= 1 && request.resource.data.gridWidth <= 100))
+          && (!('gridHeight' in request.resource.data) || (request.resource.data.gridHeight is number && request.resource.data.gridHeight >= 1 && request.resource.data.gridHeight <= 100));
+      }
+
+      // --- Inventory Sub-collection ---
+      match /inventories/{inventoryId} {
+        allow read: if isLoggedIn() && isPlayerInCampaign();
+
+        allow create: if isLoggedIn() && validInventorySize() && (
+          isSubcollectionDM() ||
+          (isPlayerInCampaign() && request.auth.uid == inventoryId)
+        );
+
+        allow update: if isLoggedIn() && validInventorySize() && (
+          isSubcollectionDM() ||
+          (isPlayerInCampaign() && request.auth.uid == inventoryId) ||
+          (
+            isPlayerInCampaign()
+            && inventoryId == 'public-loot'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trayItems', 'equippedItems', 'currency'])
+          ) ||
+          (
+            isPlayerInCampaign()
+            && resource.data.isMerchant == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trayItems', 'equippedItems'])
+          )
+        );
+
+        allow delete: if isLoggedIn() && (
+          isSubcollectionDM() ||
+          (isPlayerInCampaign() && request.auth.uid == inventoryId)
+        );
+
+        // --- Nested Containers Sub-collection ---
+        match /containers/{containerId} {
+          allow read: if isLoggedIn() && isPlayerInCampaign();
+
+          allow create, update: if isLoggedIn() && validContainerSize() && (
+            isSubcollectionDM() ||
+            (isPlayerInCampaign() && (request.auth.uid == inventoryId || inventoryId == 'public-loot'))
+          );
+
+          allow delete: if isLoggedIn() && (
+            isSubcollectionDM() ||
+            (isPlayerInCampaign() && request.auth.uid == inventoryId)
+          );
+        }
+      }
+    }
+  }
+}

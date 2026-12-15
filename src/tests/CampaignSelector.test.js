@@ -350,3 +350,27 @@ test('cancelling deletion makes no writes and confirming deletion removes only t
     confirmation.mockRestore();
   }
 });
+
+test('deleting a campaign removes nested container documents before deleting inventories and campaign', async () => {
+  const confirmation = jest.spyOn(window, 'confirm').mockReturnValue(true);
+  const batchDelete = jest.fn();
+  const batchCommit = jest.fn().mockResolvedValue();
+  writeBatch.mockReturnValue({ delete: batchDelete, commit: batchCommit });
+  const invRef = { path: 'campaigns/ancient-dragon-keeper/inventories/player' };
+  const bagRef = { path: 'campaigns/ancient-dragon-keeper/inventories/player/containers/backpack' };
+  try {
+    await renderCampaigns();
+    getDocs
+      .mockResolvedValueOnce({ forEach: (cb) => cb({ id: 'player', ref: invRef }) })
+      .mockResolvedValueOnce({ forEach: (cb) => cb({ id: 'backpack', ref: bagRef }) });
+
+    userEvent.click(screen.getByRole('button', { name: 'Delete campaign Dragon Keep' }));
+    await waitFor(() => expect(deleteDoc).toHaveBeenCalledWith({ path: 'campaigns/ancient-dragon-keeper' }));
+
+    expect(batchDelete).toHaveBeenNthCalledWith(1, bagRef);
+    expect(batchDelete).toHaveBeenNthCalledWith(2, invRef);
+    expect(batchCommit).toHaveBeenCalledTimes(1);
+  } finally {
+    confirmation.mockRestore();
+  }
+});
