@@ -7,31 +7,27 @@ import './WhatsNewModal.css';
 // 2. Set the 'expiryDate' for when the message should stop appearing.
 // 3. Update the 'title' and 'content'.
 export const whatsNewConfig = {
-  version: '2026-09-30-fantasy-modern-refresh',
-  expiryDate: '2026-10-31',
-  title: 'Version 3.6.0: A Refreshed Adventure',
+  version: '2026-12-15-v3-7-2-canvas-and-backups',
+  expiryDate: '2027-01-31',
+  title: 'Version 3.7.2: Smoother Canvas, Zoom & Backups',
   content: (
     <div className="whats-new-modal__content">
-      <p>A <strong>fantasy-modern refresh</strong> brings clearer controls, more room for your inventory, and layouts that adapt to smaller screens.</p>
+      <p>This release focuses on making everyday inventory management smoother, safer, and ready for the long haul.</p>
 
-      <h2 className="whats-new-modal__heading">Campaigns &amp; Accounts</h2>
-      <p>Refreshed sign-in, signup, password reset, and profile settings. Campaign selection now includes <strong>search and retry controls</strong>, with clearer create and join flows and a redesigned account menu.</p>
-
-      <hr className="whats-new-modal__divider" />
-
-      <h2 className="whats-new-modal__heading">A More Flexible Inventory</h2>
-      <p>A roomier character workspace groups your equipment, wallet, and carried weight, while item actions stay in the <strong>top Inventory bar</strong>. Bags now live on an open-ended canvas with <strong>Move and Interact modes</strong>, touch panning, reset view, and automatic bag arrangement.</p>
-
-      <h2 className="whats-new-modal__heading">Loot &amp; Merchants</h2>
-      <p>Shared loot and merchant sections have clearer layouts and controls. DMs can <strong>hide the shared loot pile</strong> in campaign layout settings without deleting its contents.</p>
+      <h2 className="whats-new-modal__heading">Fluid Bag Canvas &amp; Zoom</h2>
+      <p>The old Interact/Move mode switch is gone! Drag any empty space or empty bag cell to pan, or use <strong>Middle-Click / Space + drag</strong> from anywhere. You can now <strong>zoom in and out (50%–175%)</strong> using the toolbar buttons, <strong>Ctrl/Cmd + scroll</strong>, or <strong>two-finger pinch</strong> on touchscreens, and dragging items near the edge auto-pans the canvas.</p>
 
       <hr className="whats-new-modal__divider" />
 
-      <h2 className="whats-new-modal__heading">Character &amp; Item Settings</h2>
-      <p>Settings and item forms now scroll while their actions stay visible. Character settings include improved weight-unit handling, bag reordering, and confirmed removals. Item editing and icon selection have clearer fields and <strong>keep your draft when a save fails</strong>.</p>
+      <h2 className="whats-new-modal__heading">Invite Links &amp; JSON Backups</h2>
+      <p>DMs can now copy a <strong>clickable invite link</strong> from the Share menu, refreshing the page keeps you inside your active campaign, and anyone can download a <strong>JSON backup</strong> of their character (or full campaign for DMs) directly from the toolbar.</p>
 
-      <h2 className="whats-new-modal__heading">A Better Compendium</h2>
-      <p><strong>Always-visible search, type and rarity filters, item icons, and detailed previews</strong> make browsing easier. Customization and deletion now have direct controls. Add from Compendium includes inventory and quantity selection, waits for saves, and keeps your selection available for retry if adding fails.</p>
+      <hr className="whats-new-modal__divider" />
+
+      <h2 className="whats-new-modal__heading">Reliability, Mobile &amp; Security Fixes</h2>
+      <p>Fixed multi-player backpack drag alignment in DM view, equipped-item deletion &amp; magic reveal, Floor/Ground stack splitting, merchant purchase edge cases, mobile context submenus (<strong>Send to...</strong>), and tightened Firestore security rules.</p>
+
+      <p><strong>Project Status:</strong> REInventory is now feature-complete and entering maintenance mode—the app will remain <strong>free and online</strong> for your campaigns!</p>
     </div>
   ),
 };
