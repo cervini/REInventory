@@ -6,6 +6,7 @@ import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSe
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy} from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import CampaignSettings from './CampaignSettings';
+import ActionModal from '../ui/ActionModal';
 import './CampaignLayout.css';
 
 /**
@@ -65,6 +66,7 @@ export default function CampaignLayout({ campaign, inventories, playerProfiles =
     const [visiblePlayers, setVisiblePlayers] = useState(campaign.layout?.visible || {});
     const [lootEnabled, setLootEnabled] = useState(campaign.layout?.lootEnabled !== false);
     const [showCampaignSettings, setShowCampaignSettings] = useState(false);
+    const [playerToRemove, setPlayerToRemove] = useState(null);
     const [loading, setLoading] = useState(false);
 
     // Configure both Pointer and Touch sensors.
@@ -144,12 +146,17 @@ export default function CampaignLayout({ campaign, inventories, playerProfiles =
      * @param {string} playerName - The name of the player, used for the confirmation dialog.
      * @returns {Promise<void>} A promise that resolves when the removal is complete.
      */
-    const handleRemovePlayer = async (playerId, playerName) => {
+    const requestRemovePlayer = (playerId, playerName) => {
         if (playerId === campaign.dmId) {
             toast.error("The DM inventory cannot be removed from the campaign.");
             return;
         }
-        if (!window.confirm(`Are you sure you want to remove ${playerName} from the campaign? This will permanently delete their inventory.`)) {
+        setPlayerToRemove({ id: playerId, name: playerName || 'Unknown Player' });
+    };
+
+    const handleRemovePlayer = async (playerId, playerName) => {
+        if (playerId === campaign.dmId) {
+            toast.error("The DM inventory cannot be removed from the campaign.");
             return;
         }
         setLoading(true);
@@ -181,6 +188,7 @@ export default function CampaignLayout({ campaign, inventories, playerProfiles =
             toast.success(`${playerName} has been removed from the campaign.`);
             // Update local state to match
             setPlayerOrder(newOrder);
+            setPlayerToRemove(null);
 
         } catch (error) {
             toast.error("Failed to remove player.");
@@ -199,6 +207,17 @@ export default function CampaignLayout({ campaign, inventories, playerProfiles =
                 campaign={campaign}
             />
 
+            )}
+            {playerToRemove && (
+            <ActionModal
+                title="Remove Player"
+                message={`Are you sure you want to remove ${playerToRemove.name} from the campaign? This will permanently delete their inventory and bags.`}
+                confirmLabel={loading ? 'Removing...' : 'Remove player'}
+                variant="danger"
+                busy={loading}
+                onClose={() => setPlayerToRemove(null)}
+                onConfirm={() => handleRemovePlayer(playerToRemove.id, playerToRemove.name)}
+            />
             )}
             <div className="campaign-layout__dialog" onClick={e => e.stopPropagation()}>
                 <h3 className="campaign-layout__title">Manage Layout</h3>
@@ -224,7 +243,7 @@ export default function CampaignLayout({ campaign, inventories, playerProfiles =
                                     name={inventories[playerId]?.characterName || playerProfiles[playerId]?.displayName}
                                     isVisible={visiblePlayers[playerId] ?? true}
                                     onVisibilityChange={handleVisibilityChange}
-                                    onRemovePlayer={handleRemovePlayer}
+                                    onRemovePlayer={requestRemovePlayer}
                                 />
                             ))}
                         </ul>

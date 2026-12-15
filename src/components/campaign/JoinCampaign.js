@@ -2,7 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArchiveBoxIcon, ArrowPathIcon, UserPlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { db, auth } from '../../firebase';
-import { doc, updateDoc, arrayUnion, setDoc, getDoc } from 'firebase/firestore';
+import { doc, arrayUnion, getDoc, writeBatch } from 'firebase/firestore';
 import { useStarterPacks } from '../../hooks/useStarterPacks';
 import './JoinCampaign.css';
 
@@ -115,64 +115,56 @@ export default function JoinCampaign({ campaignId, onClose, onJoinSuccess, isDMA
         return;
       }
       if (!creationRef.current) {
-        creationRef.current = { id: isDM ? crypto.randomUUID() : currentUser.uid, inventorySaved: false, backpackSaved: false };
+        creationRef.current = { id: isDM ? crypto.randomUUID() : currentUser.uid };
       }
       const creation = creationRef.current;
       const defaultBackpackSize = campaignData?.defaultBackpackSize || { width: 10, height: 5 };
+      const inventoryDocRef = doc(db, 'campaigns', campaignId, 'inventories', creation.id);
+      const startingItems = selectedPackId === 'none' ? [] : selectedPack.items.map(item => ({
+        name: 'Unknown Item',
+        w: 1,
+        h: 1,
+        type: 'Gear',
+        stackable: item.quantity > 1,
+        ...item,
+        id: crypto.randomUUID(),
+      }));
 
-      await updateDoc(campaignDocRef, {
+      const batch = writeBatch(db);
+      batch.update(campaignDocRef, {
         players: arrayUnion(creation.id),
         'layout.order': arrayUnion(creation.id),
         [`layout.visible.${creation.id}`]: true,
       });
-
-      const inventoryDocRef = doc(db, 'campaigns', campaignId, 'inventories', creation.id);
-      if (!creation.inventorySaved) {
-        const startingItems = selectedPackId === 'none' ? [] : selectedPack.items.map(item => ({
-          name: 'Unknown Item',
-          w: 1,
-          h: 1,
-          type: 'Gear',
-          stackable: item.quantity > 1,
-          ...item,
-          id: crypto.randomUUID(),
-        }));
-        await setDoc(inventoryDocRef, {
-          characterName: characterName.trim(),
-          ownerId: currentUser.uid,
-          trayItems: startingItems,
-          totalMaxWeight: isDM ? 150 : 100,
-          weightUnit: 'lbs',
-          ...(isDM ? { strength: 10, size: 'Medium', useCalculatedWeight: true } : {}),
-          currency: { gp: 0, sp: 0, cp: 0 },
-        });
-        creation.inventorySaved = true;
-        if (mountedRef.current) setCharacterSaved(true);
-      }
-
-      if (!creation.backpackSaved) {
-        await setDoc(doc(inventoryDocRef, 'containers', 'backpack'), {
-          name: 'Backpack',
-          gridItems: [],
-          gridWidth: defaultBackpackSize.width,
-          gridHeight: defaultBackpackSize.height,
-          trackWeight: true,
-        });
-        creation.backpackSaved = true;
-      }
+      batch.set(inventoryDocRef, {
+        characterName: characterName.trim(),
+        ownerId: currentUser.uid,
+        trayItems: startingItems,
+        totalMaxWeight: isDM ? 150 : 100,
+        weightUnit: 'lbs',
+        ...(isDM ? { strength: 10, size: 'Medium', useCalculatedWeight: true } : {}),
+        currency: { gp: 0, sp: 0, cp: 0 },
+      });
+      batch.set(doc(inventoryDocRef, 'containers', 'backpack'), {
+        name: 'Backpack',
+        gridItems: [],
+        gridWidth: defaultBackpackSize.width,
+        gridHeight: defaultBackpackSize.height,
+        trackWeight: true,
+      });
+      await batch.commit();
 
       if (mountedRef.current) {
+        setCharacterSaved(true);
         toast.success(isDM ? `Character "${characterName.trim()}" added.` : `Welcome, ${characterName.trim()}!`);
         onJoinSuccess(campaignId);
       }
     } catch (error) {
       console.error('Error creating campaign character:', error);
       if (mountedRef.current) {
-        setError(creationRef.current?.inventorySaved
-          ? 'Your character was saved, but setup could not finish. Please try again.'
-          : error.code === 'permission-denied'
-            ? 'You do not have permission to create a character in this campaign.'
-            : 'Could not create your character. Please try again.');
+        setError(error.code === 'permission-denied'
+          ? 'You do not have permission to create a character in this campaign.'
+          : 'Could not create your character. Please try again.');
       }
     } finally {
       requestInProgress.current = false;

@@ -1,14 +1,27 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import useDialog from '../../hooks/useDialog';
-import { iconList } from '../../icon-list';
+import { getCachedIcons, loadIcons } from './iconLoader';
 import DynamicIcon from './DynamicIcon';
 import './IconPicker.css';
 
 const IconPicker = ({ onSelectIcon, onClose }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [iconList, setIconList] = useState(() => {
+    const cached = getCachedIcons();
+    return cached ? Object.keys(cached) : [];
+  });
   const formId = useId();
   const dialogRef = useDialog({ onClose });
+
+  useEffect(() => {
+    if (iconList.length > 0) return;
+    let active = true;
+    loadIcons().then((loaded) => {
+      if (active) setIconList(Object.keys(loaded));
+    });
+    return () => { active = false; };
+  }, [iconList.length]);
 
   const filteredIcons = iconList.filter(iconName =>
     iconName.toLowerCase().replace(/_/g, ' ').includes(searchTerm.toLowerCase())

@@ -12,6 +12,7 @@ import { InventoryItemVisual } from './InventoryItem';
 import { arrangeContainerPositions, findFirstAvailableSlot, getContainerDropPosition, getGridKey, onOtherItem, outOfBounds } from '../../utils/gridUtils';
 import AddItem from '../items/AddItem';
 import ContextMenu from '../ui/ContextMenu';
+import ActionModal from '../ui/ActionModal';
 import SplitStack from './SplitStack';
 import Spinner from '../ui/Spinner';
 import InventorySettings from './InventorySettings';
@@ -20,9 +21,10 @@ import { useCampaignStore } from '../../stores/useCampaignStore';
 import CampaignLayout from '../campaign/CampaignLayout';
 import { parseCostToCp, deductCurrency } from '../../utils/currencyUtils';
 import { buildExportFilename, buildInventoryExport, downloadJsonFile } from '../../utils/exportUtils';
+import { clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder } from '../../utils/inventoryActions';
 import './InventoryGrid.css';
 
-export default function InventoryGrid({ campaignId, user, userProfile }) {
+export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCampaign }) {
 
   const {
     inventories,
@@ -56,6 +58,8 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
   const [isLootExpanded, setIsLootExpanded] = useState(true);
   const [restoringDMInventory, setRestoringDMInventory] = useState(false);
   const [arrangingInventory, setArrangingInventory] = useState(null);
+  const [showCreateMerchantModal, setShowCreateMerchantModal] = useState(false);
+  const [merchantToDelete, setMerchantToDelete] = useState(null);
 
   const gridRefs = useRef({});
   const containerOverlayRef = useRef(null);
@@ -355,7 +359,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     if (!item || !playerId || !source) return;
 
     const originalInventories = inventories;
-    const newInventories = JSON.parse(JSON.stringify(originalInventories));
+    const newInventories = clonePlayerInventories(originalInventories, playerId);
     const playerInv = newInventories[playerId];
     if (!playerInv) return;
 
@@ -410,40 +414,13 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     }
   };
 
-  const createBatchUpdater = () => {
-    const updates = new Map();
-    return {
-      addInventoryUpdate(playerId, fields) {
-        const key = `inv:${playerId}`;
-        const existing = updates.get(key) || {
-          ref: doc(db, "campaigns", campaignId, "inventories", playerId),
-          data: {},
-        };
-        Object.assign(existing.data, fields);
-        updates.set(key, existing);
-      },
-      addContainerUpdate(playerId, containerId, fields) {
-        const key = `cont:${playerId}:${containerId}`;
-        const existing = updates.get(key) || {
-          ref: doc(db, "campaigns", campaignId, "inventories", playerId, "containers", containerId),
-          data: {},
-        };
-        Object.assign(existing.data, fields);
-        updates.set(key, existing);
-      },
-      commit() {
-        const batch = writeBatch(db);
-        updates.forEach(({ ref, data }) => batch.update(ref, data));
-        return batch.commit();
-      },
-    };
-  };
+  const createBatchUpdater = () => createCampaignBatchUpdater(db, campaignId);
 
   const handleUnequipItem = async (item, playerId) => {
     if (!item || !playerId) return;
 
     const originalInventories = inventories;
-    const newInventories = JSON.parse(JSON.stringify(originalInventories));
+    const newInventories = clonePlayerInventories(originalInventories, playerId);
     const playerInv = newInventories[playerId];
     if (!playerInv) return;
 
@@ -726,7 +703,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     // --- 2. CREATE NEW ITEM ---
     else {
       const originalInventories = inventories;
-      const newInventories = JSON.parse(JSON.stringify(inventories));
+      const newInventories = clonePlayerInventories(inventories, finalPlayerId);
       const targetInv = newInventories[finalPlayerId];
 
       // Unified Logic: Always add to the main 'trayItems'
@@ -898,14 +875,6 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     setActiveContainer(null);
   };
 
-  // Finds the object that holds the tray array for an inventory. Uses a legacy
-  // per-container tray if one really exists, otherwise the inventory's main tray.
-  const getTrayHolder = (inv, containerId, itemId) => {
-    const c = containerId && containerId !== 'tray' ? inv.containers?.[containerId] : null;
-    if (c && Array.isArray(c.trayItems) && (itemId === undefined || c.trayItems.some(i => i.id === itemId))) return c;
-    return inv;
-  };
-
   /**
    * Handles the end of a drag-and-drop operation. This is the core logic for
    * moving items, stacking items, and transferring items between players. It updates
@@ -932,7 +901,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
         const containerRef = doc(db, 'campaigns', campaignId, 'inventories', activePlayerId, 'containers', containerData.id);
 
         try {
-          const newInventories = JSON.parse(JSON.stringify(inventories));
+          const newInventories = clonePlayerInventories(inventories, activePlayerId);
           newInventories[activePlayerId].containers[containerData.id].x = newX;
           newInventories[activePlayerId].containers[containerData.id].y = newY;
           setInventoriesOptimistic(newInventories);
@@ -1010,7 +979,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
       return { allowed: true, newWallet };
     };
 
-    const newInventories = JSON.parse(JSON.stringify(inventories));
+    const newInventories = clonePlayerInventories(inventories, startPlayerId, endPlayerId);
     const startPlayerInv = newInventories[startPlayerId];
     const endPlayerInv = newInventories[endPlayerId];
 
@@ -1223,7 +1192,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     if (!item || !source || !sourcePlayerId || !targetPlayerId) return;
 
     const originalInventories = inventories;
-    const newInventories = JSON.parse(JSON.stringify(inventories));
+    const newInventories = clonePlayerInventories(inventories, sourcePlayerId, targetPlayerId);
 
     const sourceInventory = newInventories[sourcePlayerId];
     const targetInventory = newInventories[targetPlayerId];
@@ -1291,7 +1260,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     if (!item || !playerId) return;
 
     const originalInventories = inventories;
-    const newInventories = JSON.parse(JSON.stringify(inventories));
+    const newInventories = clonePlayerInventories(inventories, playerId);
     const playerInv = newInventories[playerId];
     if (!playerInv) return;
 
@@ -1329,7 +1298,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
     if (!item || !playerId || !containerId) return;
 
     const originalInventories = inventories;
-    const newInventories = JSON.parse(JSON.stringify(inventories));
+    const newInventories = clonePlayerInventories(inventories, playerId);
     const inventory = newInventories[playerId];
     const container = inventory?.containers?.[containerId];
     if (!container) return;
@@ -1487,6 +1456,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
           userId={editingSettings.playerId}
           currentSettings={editingSettings.currentSettings}
           isDMInventory={editingSettings.isDMInventory}
+          onLeaveCampaign={onLeaveCampaign}
         />
       )}
 
@@ -1528,6 +1498,34 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
         />
       )}
 
+      {showCreateMerchantModal && (
+        <ActionModal
+          title="Create Merchant"
+          inputLabel="Shop name"
+          inputPlaceholder="Village Smithy"
+          confirmLabel="Create shop"
+          onClose={() => setShowCreateMerchantModal(false)}
+          onConfirm={(shopName) => {
+            createMerchant(campaignId, shopName);
+            setShowCreateMerchantModal(false);
+          }}
+        />
+      )}
+
+      {merchantToDelete && (
+        <ActionModal
+          title="Delete Merchant"
+          message={`Delete shop "${merchantToDelete.characterName || 'Unnamed merchant'}"? All items inside will be permanently lost.`}
+          confirmLabel="Delete shop"
+          variant="danger"
+          onClose={() => setMerchantToDelete(null)}
+          onConfirm={() => {
+            deleteMerchant(campaignId, merchantToDelete.ownerId);
+            setMerchantToDelete(null);
+          }}
+        />
+      )}
+
       <DndContext
         sensors={sensors}
         onDragStart={handleDragStart}
@@ -1554,10 +1552,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
                 isDM={isDM}
                 onOpenCompendium={() => setShowCompendium(true)}
                 onAddItem={() => setShowAddItem(true)}
-                onCreateMerchant={() => {
-                  const name = prompt("Enter Shop Name (e.g. 'Village Smithy'):");
-                  if (name) createMerchant(campaignId, name);
-                }}
+                onCreateMerchant={() => setShowCreateMerchantModal(true)}
                 onExport={() => {
                   const payload = buildInventoryExport({
                     campaign: { id: campaignId, ...campaign },
@@ -1596,11 +1591,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
               <MerchantSection
                 merchants={merchantData}
                 isDM={isDM}
-                onDeleteMerchant={(merchant) => {
-                  if (window.confirm(`Delete shop "${merchant.characterName}"? Items inside will be lost.`)) {
-                    deleteMerchant(campaignId, merchant.ownerId);
-                  }
-                }}
+                onDeleteMerchant={(merchant) => setMerchantToDelete(merchant)}
                 campaign={campaign}
                 user={user}
                 cellSizes={cellSizes}

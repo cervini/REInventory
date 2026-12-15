@@ -91,12 +91,27 @@ service cloud.firestore {
         return get(/databases/$(database)/documents/campaigns/$(campaignId)).data;
       }
 
+      // Uses getAfter() so atomic writeBatch creates (campaign + inventory + backpack)
+      // see the campaign state being committed in the same batch.
+      function parentCampaignAfter() {
+        return getAfter(/databases/$(database)/documents/campaigns/$(campaignId)).data;
+      }
+
       function isSubcollectionDM() {
         return request.auth.uid == parentCampaign().dmId;
       }
 
+      function isSubcollectionDMAfter() {
+        return request.auth.uid == parentCampaignAfter().dmId;
+      }
+
       function isPlayerInCampaign() {
         let campaign = parentCampaign();
+        return request.auth.uid == campaign.dmId || request.auth.uid in campaign.players;
+      }
+
+      function isPlayerInCampaignAfter() {
+        let campaign = parentCampaignAfter();
         return request.auth.uid == campaign.dmId || request.auth.uid in campaign.players;
       }
 
@@ -117,8 +132,8 @@ service cloud.firestore {
         allow read: if isLoggedIn() && isPlayerInCampaign();
 
         allow create: if isLoggedIn() && validInventorySize() && (
-          isSubcollectionDM() ||
-          (isPlayerInCampaign() && request.auth.uid == inventoryId)
+          isSubcollectionDMAfter() ||
+          (isPlayerInCampaignAfter() && request.auth.uid == inventoryId)
         );
 
         allow update: if isLoggedIn() && validInventorySize() && (
@@ -145,7 +160,12 @@ service cloud.firestore {
         match /containers/{containerId} {
           allow read: if isLoggedIn() && isPlayerInCampaign();
 
-          allow create, update: if isLoggedIn() && validContainerSize() && (
+          allow create: if isLoggedIn() && validContainerSize() && (
+            isSubcollectionDMAfter() ||
+            (isPlayerInCampaignAfter() && (request.auth.uid == inventoryId || inventoryId == 'public-loot'))
+          );
+
+          allow update: if isLoggedIn() && validContainerSize() && (
             isSubcollectionDM() ||
             (isPlayerInCampaign() && (request.auth.uid == inventoryId || inventoryId == 'public-loot'))
           );

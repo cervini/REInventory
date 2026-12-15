@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ArrowPathIcon, ArrowRightOnRectangleIcon, ChevronRightIcon, ClipboardDocumentIcon, FolderIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, UserPlusIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
-import { collection, doc, setDoc, getDoc, query, where, getDocs, deleteDoc, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, query, where, getDocs, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db, auth } from '../../firebase';
 import JoinCampaign from './JoinCampaign';
 import BuyMeACoffeeButton from '../ui/BuyMeACoffeeButton';
 import WhatsNewModal, { whatsNewConfig } from '../ui/WhatsNewModal';
+import ActionModal from '../ui/ActionModal';
 import { generateJoinCode } from '../../utils/codeGenerator';
 import './CampaignSelector.css';
 
@@ -30,6 +31,7 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
   const [showAddCharacterModal, setShowAddCharacterModal] = useState(false);
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   const [campaignForNewCharacter, setCampaignForNewCharacter] = useState(null);
+  const [campaignToDelete, setCampaignToDelete] = useState(null);
   const loading = Boolean(pendingAction) || showJoinModal || showAddCharacterModal;
   const visibleCampaigns = myCampaigns
     .filter(campaign => `${campaign.name || ''} ${campaign.id}`.toLowerCase().includes(search.trim().toLowerCase()))
@@ -140,8 +142,13 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
         return;
       }
 
-      // 3. Create the campaign with the custom ID using setDoc
-      await setDoc(doc(db, "campaigns", customId), {
+      // 3. Atomically create the campaign, DM inventory, and default backpack
+      const batch = writeBatch(db);
+      const campaignRef = doc(db, "campaigns", customId);
+      const inventoryDocRef = doc(db, "campaigns", customId, "inventories", currentUser.uid);
+      const backpackRef = doc(inventoryDocRef, "containers", "backpack");
+
+      batch.set(campaignRef, {
         dmId: currentUser.uid,
         name: campaignName.trim(),
         players: [currentUser.uid],
@@ -151,20 +158,20 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
         }
       });
 
-      const inventoryDocRef = doc(db, "campaigns", customId, "inventories", currentUser.uid);
-      await setDoc(inventoryDocRef, {
+      batch.set(inventoryDocRef, {
         characterName: "DM",
         ownerId: currentUser.uid,
         trayItems: [],
       });
 
-      const backpackRef = doc(inventoryDocRef, "containers", "backpack");
-      await setDoc(backpackRef, {
+      batch.set(backpackRef, {
         name: "Backpack",
         gridItems: [],
         gridWidth: 10,
         gridHeight: 5,
       });
+
+      await batch.commit();
 
       onCampaignSelected(customId);
 
@@ -252,10 +259,6 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
     if (loading || actionInProgress.current) return;
     const campaign = myCampaigns.find(entry => entry.id === campaignId);
     if (!auth.currentUser || campaign?.dmId !== auth.currentUser.uid) return;
-    // Show a confirmation dialog before proceeding
-    if (!window.confirm(`Are you sure you want to permanently delete the campaign "${campaignName}"? This action cannot be undone.`)) {
-      return;
-    }
 
     actionInProgress.current = true;
     setPendingAction({ type: 'delete', campaignId });
@@ -290,6 +293,7 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
 
       // Update the UI locally to remove the campaign from the list
       setMyCampaigns(prev => prev.filter(c => c.id !== campaignId));
+      setCampaignToDelete(null);
       toast.success(`Campaign "${campaignName}" deleted.`);
 
     } catch (error) {
@@ -331,6 +335,18 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
             onCampaignSelected(campaignForNewCharacter);
           }}
           isDMAddingCharacter={true}
+        />
+      )}
+
+      {campaignToDelete && (
+        <ActionModal
+          title="Delete Campaign"
+          message={`Are you sure you want to permanently delete "${campaignToDelete.name || 'Unnamed campaign'}"? All inventories and bags in this campaign will be removed. This cannot be undone.`}
+          confirmLabel={pendingAction?.type === 'delete' ? 'Deleting...' : 'Delete campaign'}
+          variant="danger"
+          busy={pendingAction?.type === 'delete'}
+          onClose={() => setCampaignToDelete(null)}
+          onConfirm={() => handleDeleteCampaign(campaignToDelete.id, campaignToDelete.name)}
         />
       )}
 
@@ -393,7 +409,7 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
                     <button type="button" onClick={() => { setCampaignForNewCharacter(campaign.id); setShowAddCharacterModal(true); }} disabled={loading} className="campaign-selector__row-button" aria-label={`Add a character to ${campaign.name}`} title="Add character">
                       <UserPlusIcon className="campaign-selector__icon" aria-hidden="true" />
                     </button>
-                    <button type="button" onClick={() => handleDeleteCampaign(campaign.id, campaign.name)} disabled={loading} className="campaign-selector__row-button campaign-selector__row-button--delete" aria-label={`Delete campaign ${campaign.name}`} title="Delete campaign">
+                    <button type="button" onClick={() => setCampaignToDelete(campaign)} disabled={loading} className="campaign-selector__row-button campaign-selector__row-button--delete" aria-label={`Delete campaign ${campaign.name}`} title="Delete campaign">
                       <TrashIcon className="campaign-selector__icon" aria-hidden="true" />
                     </button>
                   </>}

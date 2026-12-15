@@ -51,7 +51,7 @@ beforeEach(() => {
   updateDoc.mockResolvedValue();
   arrayUnion.mockImplementation(value => ({ union: value }));
   useStarterPacks.mockReturnValue({ packs: [], isLoading: false, error: '', retry: jest.fn() });
-  writeBatch.mockReturnValue({ delete: jest.fn(), commit: jest.fn().mockResolvedValue() });
+  writeBatch.mockReturnValue({ set: jest.fn(), update: jest.fn(), delete: jest.fn(), commit: jest.fn().mockResolvedValue() });
 });
 
 const JoinCampaignDialog = jest.requireActual('../components/campaign/JoinCampaign').default;
@@ -100,31 +100,41 @@ test('joining locks duplicate requests and prevents dismissal while preserving p
   fireEvent.click(document.querySelector('.join-campaign'));
   fireEvent.keyDown(document.activeElement, { key: 'Escape' });
   expect(onClose).not.toHaveBeenCalled();
+  const batch = { set: jest.fn(), update: jest.fn(), delete: jest.fn(), commit: jest.fn().mockResolvedValue() };
+  writeBatch.mockReturnValue(batch);
   await act(async () => finishLookup({ exists: () => true, data: () => ({ dmId: 'other', players: [], defaultBackpackSize: { width: 12, height: 6 } }) }));
-  expect(setDoc).toHaveBeenNthCalledWith(1, { path: 'campaigns/code/inventories/player' }, { characterName: 'Aria', ownerId: 'player', trayItems: [], totalMaxWeight: 100, weightUnit: 'lbs', currency: { gp: 0, sp: 0, cp: 0 } });
-  expect(setDoc).toHaveBeenNthCalledWith(2, { path: 'containers/backpack' }, { name: 'Backpack', gridItems: [], gridWidth: 12, gridHeight: 6, trackWeight: true });
+  expect(batch.set).toHaveBeenNthCalledWith(1, { path: 'campaigns/code/inventories/player' }, { characterName: 'Aria', ownerId: 'player', trayItems: [], totalMaxWeight: 100, weightUnit: 'lbs', currency: { gp: 0, sp: 0, cp: 0 } });
+  expect(batch.set).toHaveBeenNthCalledWith(2, { path: 'containers/backpack' }, { name: 'Backpack', gridItems: [], gridWidth: 12, gridHeight: 6, trackWeight: true });
+  expect(batch.commit).toHaveBeenCalledTimes(1);
   expect(onJoinSuccess).toHaveBeenCalledWith('code');
 });
 
-test('DM retry finishes backpack setup without recreating a saved character', async () => {
+test('DM retry reuses the same generated character id when an atomic batch fails', async () => {
   const originalCrypto = Object.getOwnPropertyDescriptor(global, 'crypto');
   const randomUUID = jest.fn(() => 'character-id');
   Object.defineProperty(global, 'crypto', { configurable: true, value: { randomUUID } });
   const errorLog = jest.spyOn(console, 'error').mockImplementation(() => {});
   try {
     getDoc.mockResolvedValue({ exists: () => true, data: () => ({ dmId: 'player', players: [] }) });
-    setDoc.mockResolvedValueOnce().mockRejectedValueOnce(new Error('network')).mockResolvedValue();
+    const batch = {
+      set: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+      commit: jest.fn().mockRejectedValueOnce(new Error('network')).mockResolvedValue(),
+    };
+    writeBatch.mockReturnValue(batch);
     const onJoinSuccess = jest.fn();
     render(<JoinCampaignDialog campaignId="code" isDMAddingCharacter onClose={jest.fn()} onJoinSuccess={onJoinSuccess} />);
     userEvent.type(screen.getByLabelText('Character name'), 'Aria{enter}');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your character was saved');
-    expect(screen.getByLabelText('Character name')).toHaveAttribute('readonly');
-    userEvent.click(screen.getByRole('button', { name: 'Finish setup' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not create your character');
+    userEvent.click(screen.getByRole('button', { name: 'Add character' }));
     await waitFor(() => expect(onJoinSuccess).toHaveBeenCalledWith('code'));
     expect(randomUUID).toHaveBeenCalledTimes(1);
-    expect(setDoc).toHaveBeenCalledTimes(3);
-    expect(setDoc.mock.calls.filter(([reference]) => reference.path.includes('/inventories/'))).toHaveLength(1);
-    expect(setDoc.mock.calls[0][1]).toMatchObject({ totalMaxWeight: 150, strength: 10, size: 'Medium', useCalculatedWeight: true });
+    expect(batch.commit).toHaveBeenCalledTimes(2);
+    expect(batch.set).toHaveBeenCalledWith(
+      { path: 'campaigns/code/inventories/character-id' },
+      expect.objectContaining({ totalMaxWeight: 150, strength: 10, size: 'Medium', useCalculatedWeight: true })
+    );
   } finally {
     if (originalCrypto) Object.defineProperty(global, 'crypto', originalCrypto);
     else delete global.crypto;
@@ -250,19 +260,22 @@ test('validates empty and whitespace campaign names without writes', async () =>
 });
 
 test('creates a campaign with Enter and preserves the DM inventory and backpack defaults', async () => {
+  const batch = { set: jest.fn(), update: jest.fn(), delete: jest.fn(), commit: jest.fn().mockResolvedValue() };
+  writeBatch.mockReturnValue(batch);
   const onCampaignSelected = await renderCampaigns([]);
   userEvent.type(screen.getByLabelText('Campaign name'), '  New adventure  {enter}');
   await waitFor(() => expect(onCampaignSelected).toHaveBeenCalledWith('ancient-dragon-keeper'));
-  expect(setDoc).toHaveBeenNthCalledWith(1, { path: 'campaigns/ancient-dragon-keeper' }, {
+  expect(batch.set).toHaveBeenNthCalledWith(1, { path: 'campaigns/ancient-dragon-keeper' }, {
     dmId: 'player', name: 'New adventure', players: ['player'],
     layout: { order: ['player'], visible: { player: true } },
   });
-  expect(setDoc).toHaveBeenNthCalledWith(2, { path: 'campaigns/ancient-dragon-keeper/inventories/player' }, {
+  expect(batch.set).toHaveBeenNthCalledWith(2, { path: 'campaigns/ancient-dragon-keeper/inventories/player' }, {
     characterName: 'DM', ownerId: 'player', trayItems: [],
   });
-  expect(setDoc).toHaveBeenNthCalledWith(3, { path: 'containers/backpack' }, {
+  expect(batch.set).toHaveBeenNthCalledWith(3, { path: 'containers/backpack' }, {
     name: 'Backpack', gridItems: [], gridWidth: 10, gridHeight: 5,
   });
+  expect(batch.commit).toHaveBeenCalledTimes(1);
 });
 
 test('creation locks duplicate requests and does not show a join progress label', async () => {
@@ -336,41 +349,38 @@ test('the owner add-character action opens the DM variant of the modal', async (
 });
 
 test('cancelling deletion makes no writes and confirming deletion removes only the selected row', async () => {
-  const confirmation = jest.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-  try {
-    await renderCampaigns();
-    const deleteButton = screen.getByRole('button', { name: 'Delete campaign Dragon Keep' });
-    userEvent.click(deleteButton);
-    expect(deleteDoc).not.toHaveBeenCalled();
-    userEvent.click(deleteButton);
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Open Dragon Keep' })).not.toBeInTheDocument());
-    expect(deleteDoc).toHaveBeenCalledWith({ path: 'campaigns/ancient-dragon-keeper' });
-    expect(screen.getByRole('button', { name: 'Open Amber Tower' })).toBeInTheDocument();
-  } finally {
-    confirmation.mockRestore();
-  }
+  await renderCampaigns();
+  const deleteButton = screen.getByRole('button', { name: 'Delete campaign Dragon Keep' });
+  userEvent.click(deleteButton);
+  const dialog = screen.getByRole('dialog', { name: 'Delete Campaign' });
+  userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(deleteDoc).not.toHaveBeenCalled();
+
+  userEvent.click(deleteButton);
+  const confirmDialog = screen.getByRole('dialog', { name: 'Delete Campaign' });
+  userEvent.click(within(confirmDialog).getByRole('button', { name: 'Delete campaign' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Open Dragon Keep' })).not.toBeInTheDocument());
+  expect(deleteDoc).toHaveBeenCalledWith({ path: 'campaigns/ancient-dragon-keeper' });
+  expect(screen.getByRole('button', { name: 'Open Amber Tower' })).toBeInTheDocument();
 });
 
 test('deleting a campaign removes nested container documents before deleting inventories and campaign', async () => {
-  const confirmation = jest.spyOn(window, 'confirm').mockReturnValue(true);
   const batchDelete = jest.fn();
   const batchCommit = jest.fn().mockResolvedValue();
   writeBatch.mockReturnValue({ delete: batchDelete, commit: batchCommit });
   const invRef = { path: 'campaigns/ancient-dragon-keeper/inventories/player' };
   const bagRef = { path: 'campaigns/ancient-dragon-keeper/inventories/player/containers/backpack' };
-  try {
-    await renderCampaigns();
-    getDocs
-      .mockResolvedValueOnce({ forEach: (cb) => cb({ id: 'player', ref: invRef }) })
-      .mockResolvedValueOnce({ forEach: (cb) => cb({ id: 'backpack', ref: bagRef }) });
+  await renderCampaigns();
+  getDocs
+    .mockResolvedValueOnce({ forEach: (cb) => cb({ id: 'player', ref: invRef }) })
+    .mockResolvedValueOnce({ forEach: (cb) => cb({ id: 'backpack', ref: bagRef }) });
 
-    userEvent.click(screen.getByRole('button', { name: 'Delete campaign Dragon Keep' }));
-    await waitFor(() => expect(deleteDoc).toHaveBeenCalledWith({ path: 'campaigns/ancient-dragon-keeper' }));
+  userEvent.click(screen.getByRole('button', { name: 'Delete campaign Dragon Keep' }));
+  const confirmDialog = screen.getByRole('dialog', { name: 'Delete Campaign' });
+  userEvent.click(within(confirmDialog).getByRole('button', { name: 'Delete campaign' }));
+  await waitFor(() => expect(deleteDoc).toHaveBeenCalledWith({ path: 'campaigns/ancient-dragon-keeper' }));
 
-    expect(batchDelete).toHaveBeenNthCalledWith(1, bagRef);
-    expect(batchDelete).toHaveBeenNthCalledWith(2, invRef);
-    expect(batchCommit).toHaveBeenCalledTimes(1);
-  } finally {
-    confirmation.mockRestore();
-  }
+  expect(batchDelete).toHaveBeenNthCalledWith(1, bagRef);
+  expect(batchDelete).toHaveBeenNthCalledWith(2, invRef);
+  expect(batchCommit).toHaveBeenCalledTimes(1);
 });

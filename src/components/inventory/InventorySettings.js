@@ -148,7 +148,7 @@ function SortableContainerItem({
   );
 }
 
-export default function InventorySettings({ onClose, campaignId, userId, currentSettings, isDMInventory }) {
+export default function InventorySettings({ onClose, campaignId, userId, currentSettings, isDMInventory, onLeaveCampaign }) {
   const [characterName, setCharacterName] = useState(currentSettings.characterName || '');
   const [weightUnit, setWeightUnit] = useState(currentSettings.weightUnit || 'lbs');
   // State for containers now tracks edits, additions, and deletions, sorted by order
@@ -410,8 +410,12 @@ export default function InventorySettings({ onClose, campaignId, userId, current
 
             await batch.commit();
             toast.success("You have left the campaign.");
-            // Force a reload to go back to the campaign selection screen
-            window.location.reload();
+            if (onLeaveCampaign) {
+              onClose();
+              onLeaveCampaign();
+            } else {
+              window.location.reload();
+            }
 
         } catch (error) {
           setError('Could not leave the campaign. Please try again.');

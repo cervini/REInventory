@@ -1,18 +1,26 @@
-import React from 'react';
-import { icons } from '../../assets/icons';
+import React, { useEffect, useState } from 'react';
 import { QuestionMarkCircleIcon } from '@heroicons/react/24/solid';
+import { getCachedIcons, loadIcons } from './iconLoader';
 
 const DynamicIcon = ({ iconName, className }) => {
-  if (!iconName) {
+  const [iconsMap, setIconsMap] = useState(() => getCachedIcons());
+
+  useEffect(() => {
+    if (!iconName || iconsMap) return;
+    let active = true;
+    loadIcons().then((loaded) => {
+      if (active) setIconsMap(loaded);
+    });
+    return () => { active = false; };
+  }, [iconName, iconsMap]);
+
+  if (!iconName || !iconsMap) {
     return null;
   }
-  
-  // Look up the icon component from our central `icons` object
-  const IconComponent = icons[iconName];
+
+  const IconComponent = iconsMap[iconName];
 
   if (!IconComponent) {
-    // This can happen if an icon name is saved that no longer exists.
-    // We'll return a placeholder to avoid breaking the UI.
     console.error(`Custom icon not found: ${iconName}`);
     return <QuestionMarkCircleIcon className={className} />;
   }

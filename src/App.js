@@ -162,6 +162,7 @@ export default function App() {
         campaignId={campaignId} 
         user={user} 
         userProfile={userProfile}
+        onLeaveCampaign={handleHome}
       />;
     } else {
       // having no current campaingId shows the CamapaignSelector component
