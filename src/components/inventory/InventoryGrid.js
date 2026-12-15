@@ -19,6 +19,7 @@ import AddFromCompendium from '../compendium/AddFromCompendium';
 import { useCampaignStore } from '../../stores/useCampaignStore';
 import CampaignLayout from '../campaign/CampaignLayout';
 import { parseCostToCp, deductCurrency } from '../../utils/currencyUtils';
+import { buildExportFilename, buildInventoryExport, downloadJsonFile } from '../../utils/exportUtils';
 import './InventoryGrid.css';
 
 export default function InventoryGrid({ campaignId, user, userProfile }) {
@@ -234,12 +235,14 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
   const handleContextMenu = (event, item, playerId, source, containerId) => {
     event.preventDefault();
 
-    // Prevent the "ghost click" on mobile
-    const preventGhostClick = (e) => {
-      e.preventDefault();
-      event.currentTarget.removeEventListener('touchend', preventGhostClick);
-    };
-    event.currentTarget.addEventListener('touchend', preventGhostClick);
+    // Prevent the "ghost click" on mobile touch long-presses without leaking desktop listeners
+    if (event.touches && event.currentTarget) {
+      const target = event.currentTarget;
+      const preventGhostClick = (e) => {
+        e.preventDefault();
+      };
+      target.addEventListener('touchend', preventGhostClick, { once: true });
+    }
 
     // --- CONTEXT CHECKS ---
     const targetInventory = inventories[playerId];
@@ -867,9 +870,12 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
       const container = inventories[ownerId]?.containers?.[containerId];
 
       if (container) {
+        const rect = gridElement.getBoundingClientRect();
+        const renderedWidth = rect.width || gridElement.offsetWidth;
+        const renderedHeight = rect.height || gridElement.offsetHeight;
         const cellSize = {
-          width: gridElement.offsetWidth / container.gridWidth,
-          height: gridElement.offsetHeight / container.gridHeight,
+          width: renderedWidth / container.gridWidth,
+          height: renderedHeight / container.gridHeight,
         };
         dimensions = {
           width: item.w * cellSize.width,
@@ -1149,8 +1155,10 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
       const gridElement = gridRefs.current[getGridKey(endPlayerId, endContainerId)];
       if (!gridElement) return;
       const { gridWidth, gridHeight } = endContainer;
-      const cellSize = { width: gridElement.offsetWidth / gridWidth, height: gridElement.offsetHeight / gridHeight };
       const rect = gridElement.getBoundingClientRect();
+      const renderedWidth = rect.width || gridElement.offsetWidth;
+      const renderedHeight = rect.height || gridElement.offsetHeight;
+      const cellSize = { width: renderedWidth / gridWidth, height: renderedHeight / gridHeight };
       const dropX = active.rect.current.translated.left - rect.left;
       const dropY = active.rect.current.translated.top - rect.top;
       let finalPos = { x: Math.round(dropX / cellSize.width), y: Math.round(dropY / cellSize.height) };
@@ -1547,6 +1555,16 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
                   const name = prompt("Enter Shop Name (e.g. 'Village Smithy'):");
                   if (name) createMerchant(campaignId, name);
                 }}
+                onExport={() => {
+                  const payload = buildInventoryExport({
+                    campaign: { id: campaignId, ...campaign },
+                    inventories,
+                    isDM,
+                    userId: user?.uid,
+                  });
+                  downloadJsonFile(payload, buildExportFilename(campaign?.name, isDM));
+                  toast.success(isDM ? 'Campaign backup exported.' : 'Character backup exported.');
+                }}
               />
               {isDM && <button type="button" onClick={() => setShowLayoutSettings(true)} className="inventory-grid__tool inventory-grid__tool--campaign" aria-label="Manage campaign" title="Manage campaign"><AdjustmentsHorizontalIcon className="inventory-grid__tool-icon" aria-hidden="true" /></button>}
             </div>
@@ -1603,6 +1621,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
                 isEquippedVisible={showEquipped[playerId] ?? false}
                 onArrangeContainers={containers => handleArrangeContainers(playerId, containers)}
                 isArrangingContainers={arrangingInventory !== null}
+                isDragging={Boolean(activeItem || activeContainer)}
               />
             ))}
           </div>

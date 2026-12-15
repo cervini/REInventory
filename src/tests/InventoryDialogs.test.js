@@ -148,6 +148,29 @@ test('editing an enchanted item does not apply its bonus a second time', async (
   expect(onAddItem).toHaveBeenCalledWith(expect.objectContaining({ rarity: 'Rare', armorStats: expect.objectContaining({ armorClass: '17' }) }));
 });
 
+test('creating new enchanted armor applies the +N AC bonus once and adjusts cleanly when renamed', () => {
+  render(<AddItem onAddItem={jest.fn()} onClose={jest.fn()} />);
+  userEvent.selectOptions(screen.getByLabelText('Type'), 'Armor');
+  const acInput = screen.getByLabelText('Armor class (AC)');
+  const nameInput = screen.getByLabelText('Item name');
+
+  userEvent.type(acInput, '14');
+  userEvent.type(nameInput, 'Chain +1');
+  expect(acInput).toHaveValue('15');
+
+  // Editing the name while keeping +1 must not add +1 again
+  fireEvent.change(nameInput, { target: { value: 'Chainmail +1' } });
+  expect(acInput).toHaveValue('15');
+
+  // Upgrading +1 -> +2 adds only the +1 delta (14 + 2 = 16)
+  fireEvent.change(nameInput, { target: { value: 'Chainmail +2' } });
+  expect(acInput).toHaveValue('16');
+
+  // Removing the +2 suffix reverts AC back to base 14
+  fireEvent.change(nameInput, { target: { value: 'Chainmail' } });
+  expect(acInput).toHaveValue('14');
+});
+
 test('traps keyboard focus and restores the trigger after closing', () => {
   const trigger = document.createElement('button');
   document.body.append(trigger);

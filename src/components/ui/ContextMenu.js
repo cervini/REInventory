@@ -1,66 +1,101 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useLayoutEffect, useEffect } from 'react';
 import './ContextMenu.css';
+
+const VIEWPORT_PADDING = 8;
+const SUBMENU_MIN_WIDTH = 196;
 
 export default function ContextMenu({ menuPosition, actions, onClose }) {
   const [activeSubmenu, setActiveSubmenu] = useState(null);
+  const [coords, setCoords] = useState(menuPosition);
+  const [flipSubmenuLeft, setFlipSubmenuLeft] = useState(false);
+  const menuRef = useRef(null);
   const closeTimer = useRef(null);
+
+  useEffect(() => {
+    setCoords(menuPosition);
+    setActiveSubmenu(null);
+  }, [menuPosition]);
+
+  useEffect(() => {
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+      clearTimeout(closeTimer.current);
+    };
+  }, [onClose]);
+
+  useLayoutEffect(() => {
+    if (!menuPosition || !menuRef.current) return;
+    const rect = menuRef.current.getBoundingClientRect();
+    const maxLeft = Math.max(VIEWPORT_PADDING, window.innerWidth - rect.width - VIEWPORT_PADDING);
+    const maxTop = Math.max(VIEWPORT_PADDING, window.innerHeight - rect.height - VIEWPORT_PADDING);
+    const clampedX = Math.min(Math.max(VIEWPORT_PADDING, menuPosition.x), maxLeft);
+    const clampedY = Math.min(Math.max(VIEWPORT_PADDING, menuPosition.y), maxTop);
+
+    setCoords({ x: clampedX, y: clampedY });
+    setFlipSubmenuLeft(clampedX + rect.width + SUBMENU_MIN_WIDTH > window.innerWidth - VIEWPORT_PADDING);
+  }, [menuPosition, actions]);
 
   if (!menuPosition) return null;
 
   const menuStyle = {
-    top: `${menuPosition.y}px`,
-    left: `${menuPosition.x}px`,
+    top: `${(coords || menuPosition).y}px`,
+    left: `${(coords || menuPosition).x}px`,
   };
 
-  /**
-   * Handles the mouse entering a menu item. If the item has a submenu,
-   * it sets that submenu as active, making it visible.
-   * @param {number} index - The index of the action item being hovered over.
-   */
   const handleMouseEnter = (index) => {
-    // If there's a pending timer to close a submenu, cancel it
     clearTimeout(closeTimer.current);
     if (actions[index].submenu) {
       setActiveSubmenu(index);
+    } else {
+      setActiveSubmenu(null);
     }
   };
 
-  /**
-   * Handles the mouse leaving the main context menu area. It sets a short
-   * timer to close any active submenu, giving the user a moment to move their
-   * cursor from the main menu to the submenu without it disappearing.
-   */
   const handleMouseLeave = () => {
-    // Set a short timer to close the submenu, giving the user time to move their cursor
     closeTimer.current = setTimeout(() => {
       setActiveSubmenu(null);
-    }, 200); // 200 milliseconds delay
+    }, 200);
   };
-
 
   return (
     <>
-      <div 
-        className="context-menu__backdrop" 
-        onClick={onClose} 
+      <div
+        className="context-menu__backdrop"
+        onClick={onClose}
         onContextMenu={(e) => { e.preventDefault(); onClose(); }}
       />
-      
+
       <div
+        ref={menuRef}
         style={menuStyle}
         className="context-menu"
-        onMouseLeave={handleMouseLeave} // Close submenu when leaving the entire menu area
+        role="menu"
+        onMouseLeave={handleMouseLeave}
       >
         <ul>
           {actions.map((action, index) => (
-            <li 
-              key={index} 
+            <li
+              key={index}
               className="context-menu__item"
               onMouseEnter={() => handleMouseEnter(index)}
             >
               <button
+                type="button"
+                role="menuitem"
+                aria-haspopup={action.submenu ? 'menu' : undefined}
+                aria-expanded={action.submenu ? activeSubmenu === index : undefined}
                 onClick={() => {
-                  if (!action.submenu) {
+                  if (action.submenu) {
+                    clearTimeout(closeTimer.current);
+                    setActiveSubmenu(index);
+                  } else {
                     action.onClick();
                     onClose();
                   }
@@ -71,17 +106,18 @@ export default function ContextMenu({ menuPosition, actions, onClose }) {
                 {action.submenu && <span>&raquo;</span>}
               </button>
 
-              {/* The Submenu */}
               {action.submenu && activeSubmenu === index && (
-                <div 
-                  className="context-menu__submenu"
-                  // Also manage hover state on the submenu itself to keep it open
+                <div
+                  className={`context-menu__submenu${flipSubmenuLeft ? ' context-menu__submenu--left' : ''}`}
+                  role="menu"
                   onMouseEnter={() => clearTimeout(closeTimer.current)}
                 >
                   <ul>
                     {action.submenu.map((subAction, subIndex) => (
                       <li key={subIndex}>
                         <button
+                          type="button"
+                          role="menuitem"
                           onClick={() => {
                             subAction.onClick();
                             onClose();

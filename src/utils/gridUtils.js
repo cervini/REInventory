@@ -94,10 +94,11 @@ export function getGridKey(playerId, containerId) {
 
 export function getContainerDropPosition(canvasElement, overlayRect, { unbounded = false } = {}) {
   const canvasRect = canvasElement.getBoundingClientRect();
-  const maxX = Math.max(0, canvasElement.clientWidth - overlayRect.width);
-  const maxY = Math.max(0, canvasElement.clientHeight - overlayRect.height);
-  const x = overlayRect.left - canvasRect.left - canvasElement.clientLeft;
-  const y = overlayRect.top - canvasRect.top - canvasElement.clientTop;
+  const zoom = Number(canvasElement.dataset?.zoom) || 1;
+  const maxX = Math.max(0, canvasElement.clientWidth - overlayRect.width / zoom);
+  const maxY = Math.max(0, canvasElement.clientHeight - overlayRect.height / zoom);
+  const x = (overlayRect.left - canvasRect.left) / zoom - canvasElement.clientLeft;
+  const y = (overlayRect.top - canvasRect.top) / zoom - canvasElement.clientTop;
   if (unbounded) return { x, y, wasClamped: false };
   const boundedX = Math.max(0, Math.min(x, maxX));
   const boundedY = Math.max(0, Math.min(y, maxY));

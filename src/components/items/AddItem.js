@@ -3,7 +3,7 @@ import useDialog from '../../hooks/useDialog';
 import IconPicker from '../icons/IconPicker';
 import DynamicIcon from '../icons/DynamicIcon';
 import CollapsibleSection from '../ui/CollapsibleSection';
-import * as SolidIcons from '@heroicons/react/24/solid';
+import { PhotoIcon, XMarkIcon } from '@heroicons/react/24/solid';
 import './AddItem.css';
 
 const itemTypes = ['Weapon', 'Armor', 'Potion', 'Magic', 'Ammunition', 'Tool', 'Treasure', 'Gear', 'Other'];
@@ -40,6 +40,7 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM }) {
   const [error, setError] = useState('');
   const requestInProgress = useRef(false);
   const newItemId = useRef(null);
+  const appliedArmorBonusRef = useRef(0);
   const formId = useId();
 
   const handleClose = () => {
@@ -50,34 +51,39 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM }) {
   useEffect(() => {
     if (isEditMode) return;
     const magicBonusMatch = name.match(/\s*\+(\d)$/);
-    if (magicBonusMatch && magicBonusMatch[1]) {
-        const bonus = parseInt(magicBonusMatch[1], 10);
-        if (bonus > 0) {
-            if (bonus === 1) setRarity('Uncommon');
-            else if (bonus === 2) setRarity('Rare');
-            else if (bonus === 3) setRarity('Very Rare');
-            else if (bonus === 4) setRarity('Legendary');
-            else if (bonus >= 5) setRarity('Artifact');
+    const bonus = magicBonusMatch?.[1] ? parseInt(magicBonusMatch[1], 10) : 0;
 
-            if (type === 'Weapon') {
-                // Usiamo una funzione che riceve lo stato precedente ('prevDamage')
-                setDamage(prevDamage => {
-                    const baseDamageMatch = prevDamage.match(/(\d+d\d+)/);
-                    return (baseDamageMatch && baseDamageMatch[1]) ? `${baseDamageMatch[1]} + ${bonus}` : prevDamage;
-                });
-            }
-            else if (type === 'Armor') {
-                // Usiamo una funzione che riceve lo stato precedente ('prevArmorClass')
-                setArmorClass(prevArmorClass => {
-                    const baseACMatch = prevArmorClass.match(/(\d+)/);
-                    if (baseACMatch && baseACMatch[1]) {
-                        const baseAC = parseInt(baseACMatch[1], 10);
-                        return prevArmorClass.replace(String(baseAC), String(baseAC + bonus));
-                    }
-                    return prevArmorClass;
-                });
-            }
-        }
+    if (bonus > 0) {
+      if (bonus === 1) setRarity('Uncommon');
+      else if (bonus === 2) setRarity('Rare');
+      else if (bonus === 3) setRarity('Very Rare');
+      else if (bonus === 4) setRarity('Legendary');
+      else if (bonus >= 5) setRarity('Artifact');
+
+      if (type === 'Weapon') {
+        setDamage(prevDamage => {
+          const baseDamageMatch = prevDamage.match(/(\d+d\d+)/);
+          return (baseDamageMatch && baseDamageMatch[1]) ? `${baseDamageMatch[1]} + ${bonus}` : prevDamage;
+        });
+      }
+    }
+
+    if (type === 'Armor') {
+      const delta = bonus - appliedArmorBonusRef.current;
+      if (delta !== 0) {
+        setArmorClass(prevArmorClass => {
+          const baseACMatch = prevArmorClass.match(/(\d+)/);
+          if (baseACMatch && baseACMatch[1]) {
+            const baseAC = parseInt(baseACMatch[1], 10);
+            appliedArmorBonusRef.current = bonus;
+            return prevArmorClass.replace(String(baseAC), String(baseAC + delta));
+          }
+          appliedArmorBonusRef.current = 0;
+          return prevArmorClass;
+        });
+      }
+    } else {
+      appliedArmorBonusRef.current = 0;
     }
   }, [name, type, isEditMode]);
 
@@ -172,7 +178,7 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM }) {
         <div className="add-item__header">
           <h2 className="add-item__title" id={`${formId}-title`}>{isEditMode ? 'Edit Item' : 'Add New Item'}</h2>
           <button type="button" onClick={handleClose} disabled={saving} className="add-item__close" aria-label="Close item editor" title="Close">
-            <SolidIcons.XMarkIcon aria-hidden="true" />
+            <XMarkIcon aria-hidden="true" />
           </button>
         </div>
         <form onSubmit={handleSubmit} className="add-item__form">
@@ -185,9 +191,9 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM }) {
             </div>
             <div className="add-item__icon-row">
               <button type="button" onClick={() => setShowIconPicker(true)} className="add-item__icon-picker" aria-label={selectedIcon ? 'Change item icon' : 'Choose item icon'} title={selectedIcon ? 'Change icon' : 'Choose icon'}>
-                {selectedIcon ? <DynamicIcon iconName={selectedIcon} className="add-item__selected-icon" /> : <SolidIcons.PhotoIcon aria-hidden="true" />}
+                {selectedIcon ? <DynamicIcon iconName={selectedIcon} className="add-item__selected-icon" /> : <PhotoIcon aria-hidden="true" />}
               </button>
-              {selectedIcon && <button type="button" onClick={() => setSelectedIcon(null)} className="add-item__icon-remove" aria-label="Remove item icon" title="Remove icon"><SolidIcons.XMarkIcon aria-hidden="true" /></button>}
+              {selectedIcon && <button type="button" onClick={() => setSelectedIcon(null)} className="add-item__icon-remove" aria-label="Remove item icon" title="Remove icon"><XMarkIcon aria-hidden="true" /></button>}
             </div>
           </div>
 
@@ -284,7 +290,7 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM }) {
               <div className="add-item__row">
                 <div className="add-item__half">
                   <label htmlFor={`${formId}-ac`} className="add-item__label">Armor class (AC)</label>
-                  <input id={`${formId}-ac`} type="text" placeholder="14 + Dex (max 2)" value={armorClass} onChange={(e) => setArmorClass(e.target.value)} className="add-item__field" />
+                  <input id={`${formId}-ac`} type="text" placeholder="14 + Dex (max 2)" value={armorClass} onChange={(e) => { appliedArmorBonusRef.current = 0; setArmorClass(e.target.value); }} className="add-item__field" />
                 </div>
                 <div className="add-item__half">
                   <label htmlFor={`${formId}-armor-type`} className="add-item__label">Armor type</label>

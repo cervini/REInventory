@@ -60,3 +60,10 @@ test('unbounded bag coordinates allow negative positions and positions past the 
     left: 12000, top: 8000, width: 200, height: 300,
   }, { unbounded: true })).toEqual({ x: 12299, y: 8399, wasClamped: false });
 });
+
+test('scales container drop coordinates accurately when canvas is zoomed', () => {
+  const zoomedCanvas = { ...canvas(100, 200), dataset: { zoom: '0.5' } };
+  expect(getContainerDropPosition(zoomedCanvas, {
+    left: 200, top: 250, width: 100, height: 150,
+  }, { unbounded: true })).toEqual({ x: 199, y: 99, wasClamped: false });
+});

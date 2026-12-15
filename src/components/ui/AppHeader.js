@@ -1,11 +1,12 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { CheckIcon, ClipboardDocumentIcon, ShareIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { CheckIcon, ClipboardDocumentIcon, LinkIcon, ShareIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import ProfileMenu from '../auth/ProfileMenu';
 import './AppHeader.css';
 
 function CampaignShare({ campaignId }) {
   const [isOpen, setIsOpen] = useState(false);
   const [copyState, setCopyState] = useState('idle');
+  const [copiedTarget, setCopiedTarget] = useState('code');
   const wrapperRef = useRef(null);
   const triggerRef = useRef(null);
   const inputRef = useRef(null);
@@ -48,13 +49,17 @@ function CampaignShare({ campaignId }) {
     if (copyState === 'error') copyRef.current?.focus();
   }, [copyState]);
 
-  const handleCopy = async () => {
+  const handleCopy = async (target = 'code') => {
     if (copying.current) return;
     copying.current = true;
     clearTimeout(copyTimer.current);
+    setCopiedTarget(target);
     setCopyState('copying');
+    const textToCopy = target === 'link'
+      ? `${window.location.origin}/?join=${encodeURIComponent(campaignId)}`
+      : campaignId;
     try {
-      await navigator.clipboard.writeText(campaignId);
+      await navigator.clipboard.writeText(textToCopy);
       if (!active.current) return;
       setCopyState('copied');
       copyTimer.current = setTimeout(() => setCopyState('idle'), 2000);
@@ -92,12 +97,20 @@ function CampaignShare({ campaignId }) {
           </div>
           <label className="app-header__code-label" htmlFor={inputId}>Campaign code</label>
           <input ref={inputRef} id={inputId} className="app-header__code" value={campaignId} readOnly onFocus={event => event.currentTarget.select()} />
-          <button ref={copyRef} type="button" className="app-header__copy" disabled={copyState === 'copying'} onClick={handleCopy}>
-            {copyState === 'copied' ? <CheckIcon className="app-header__icon" aria-hidden="true" /> : <ClipboardDocumentIcon className="app-header__icon" aria-hidden="true" />}
-            {copyState === 'copying' ? 'Copying...' : copyState === 'copied' ? 'Copied' : 'Copy code'}
+          <button ref={copyRef} type="button" className="app-header__copy" disabled={copyState === 'copying'} onClick={() => handleCopy('code')}>
+            {copyState === 'copied' && copiedTarget === 'code' ? <CheckIcon className="app-header__icon" aria-hidden="true" /> : <ClipboardDocumentIcon className="app-header__icon" aria-hidden="true" />}
+            {copyState === 'copying' && copiedTarget === 'code' ? 'Copying...' : copyState === 'copied' && copiedTarget === 'code' ? 'Copied' : 'Copy code'}
+          </button>
+          <button type="button" className="app-header__copy" disabled={copyState === 'copying'} onClick={() => handleCopy('link')}>
+            {copyState === 'copied' && copiedTarget === 'link' ? <CheckIcon className="app-header__icon" aria-hidden="true" /> : <LinkIcon className="app-header__icon" aria-hidden="true" />}
+            {copyState === 'copying' && copiedTarget === 'link' ? 'Copying...' : copyState === 'copied' && copiedTarget === 'link' ? 'Link copied' : 'Copy invite link'}
           </button>
           <p className={`app-header__feedback${copyState === 'error' ? ' app-header__feedback--error' : ''}`} role={copyState === 'error' ? 'alert' : 'status'}>
-            {copyState === 'copied' ? 'Campaign code copied.' : copyState === 'error' ? 'Could not copy the code. Select and copy it manually.' : ''}
+            {copyState === 'copied'
+              ? (copiedTarget === 'link' ? 'Invite link copied.' : 'Campaign code copied.')
+              : copyState === 'error'
+                ? 'Could not copy the code. Select and copy it manually.'
+                : ''}
           </p>
         </div>
       )}

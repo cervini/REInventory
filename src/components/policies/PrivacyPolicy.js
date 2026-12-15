@@ -36,7 +36,7 @@ export default function PrivacyPolicy({ onClose }) {
         </ul>
 
         <h2>3. Data Storage and Security</h2>
-        <p>All your data is stored on Google's Firebase platform (Firestore and Realtime Database). We rely on Google's industry-standard security measures to protect your information from unauthorized access.</p>
+        <p>All your data is stored on Google's Firebase platform (Firestore). We rely on Google's industry-standard security measures to protect your information from unauthorized access.</p>
 
         <h2>4. Your Rights and Data Control</h2>
         <p>You have full control over your data. At any time, you can:</p>

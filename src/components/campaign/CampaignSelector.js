@@ -10,19 +10,20 @@ import { generateJoinCode } from '../../utils/codeGenerator';
 import './CampaignSelector.css';
 
 // Recieve a function from App.js to set the active campaign
-export default function CampaignSelector({ onCampaignSelected }) {
+export default function CampaignSelector({ onCampaignSelected, initialJoinCode = null, onJoinCodeConsumed }) {
   const [pendingAction, setPendingAction] = useState(null);
   const [fetchingCampaigns, setFetchingCampaigns] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [reloadCount, setReloadCount] = useState(0);
   const [campaignName, setCampaignName] = useState('');
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(initialJoinCode || '');
   const [myCampaigns, setMyCampaigns] = useState([]);
   const [search, setSearch] = useState('');
   const [createError, setCreateError] = useState('');
   const [joinError, setJoinError] = useState('');
   const [actionError, setActionError] = useState('');
   const actionInProgress = useRef(false);
+  const autoJoinedRef = useRef(false);
   
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [campaignToJoin, setCampaignToJoin] = useState(null);
@@ -182,12 +183,11 @@ export default function CampaignSelector({ onCampaignSelected }) {
    * opens a modal for the user to enter their character details.
    * @returns {Promise<void>} A promise that resolves when the check is complete.
    */
-  const handleJoinCampaign = async (event) => {
-    event.preventDefault();
-    if (loading || actionInProgress.current || !event.currentTarget.reportValidity()) return;
+  const joinByCode = async (rawCode) => {
+    if (loading || actionInProgress.current) return;
     setJoinError('');
     setActionError('');
-    const code = joinCode.trim();
+    const code = String(rawCode || '').trim();
     if (!code || code.includes('/')) {
       setJoinError('Enter a valid campaign code.');
       return;
@@ -213,7 +213,7 @@ export default function CampaignSelector({ onCampaignSelected }) {
         onCampaignSelected(code);
         return;
       }
-      
+
       // If the code is valid, set the campaign ID and show the modal
       setCampaignToJoin(code);
       setShowJoinModal(true);
@@ -223,6 +223,21 @@ export default function CampaignSelector({ onCampaignSelected }) {
       actionInProgress.current = false;
       setPendingAction(null);
     }
+  };
+
+  useEffect(() => {
+    if (!initialJoinCode || autoJoinedRef.current) return;
+    autoJoinedRef.current = true;
+    setJoinCode(initialJoinCode);
+    onJoinCodeConsumed?.();
+    joinByCode(initialJoinCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialJoinCode]);
+
+  const handleJoinCampaign = async (event) => {
+    event.preventDefault();
+    if (loading || actionInProgress.current || !event.currentTarget.reportValidity()) return;
+    await joinByCode(joinCode);
   };
 
   /**

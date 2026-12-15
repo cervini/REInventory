@@ -198,7 +198,7 @@ test('equipped items can be deleted and have hidden magic properties revealed by
 
   // Reveal magic properties on equipped item
   fireEvent.contextMenu(ringLabel);
-  userEvent.click(screen.getByRole('button', { name: 'Reveal Magic Properties' }));
+  userEvent.click(screen.getByRole('menuitem', { name: 'Reveal Magic Properties' }));
   await waitFor(() => expect(updateDoc).toHaveBeenCalledWith(
     { path: 'campaigns/camp-1/inventories/player-1' },
     { equippedItems: [expect.objectContaining({ id: 'ring-1', magicPropertiesVisible: true })] }
@@ -207,7 +207,7 @@ test('equipped items can be deleted and have hidden magic properties revealed by
   // Delete equipped item
   updateDoc.mockClear();
   fireEvent.contextMenu(ringLabel);
-  userEvent.click(screen.getByRole('button', { name: 'Delete Item' }));
+  userEvent.click(screen.getByRole('menuitem', { name: 'Delete Item' }));
   await waitFor(() => expect(updateDoc).toHaveBeenCalledWith(
     { path: 'campaigns/camp-1/inventories/player-1' },
     { equippedItems: [] }
@@ -230,7 +230,7 @@ test('splitting a stack in the Floor / Ground tray succeeds without crashing', a
   });
 
   fireEvent.contextMenu(screen.getByText('Arrows'));
-  userEvent.click(screen.getByRole('button', { name: 'Split Stack' }));
+  userEvent.click(screen.getByRole('menuitem', { name: 'Split Stack' }));
   userEvent.click(screen.getByRole('button', { name: 'Split' }));
 
   await waitFor(() => expect(batch.commit).toHaveBeenCalledTimes(1));

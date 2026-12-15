@@ -22,7 +22,7 @@ export default function CookiePolicy({ onClose }) {
         <p>Cookies are small data files placed on your device. We use modern browser technologies like <strong>Local Storage</strong> and <strong>IndexedDB</strong> which serve a similar purpose, allowing us to store small amounts of information directly in your browser to make the application function correctly.</p>
 
         <h2>How We Use These Technologies</h2>
-        <p>We use these technologies for essential, functional purposes only. We **do not** use them for advertising, analytics, or tracking.</p>
+        <p>We use these technologies for essential, functional purposes only. We <strong>do not</strong> use them for advertising, analytics, or tracking.</p>
         <ul>
           <li><strong>Authentication:</strong> When you sign in, Google Firebase Authentication uses <strong>IndexedDB</strong> to create a secure session and keep you logged in. This is strictly necessary for the application to work.</li>
           <li><strong>Cookie Consent:</strong> To remember your choice about this policy, we use <strong>Local Storage</strong> to store a simple "true" value once you accept. This prevents us from showing you the banner on every visit.</li>

@@ -169,6 +169,7 @@ test('failed sign-out shows a readable error and permits retry', async () => {
 });
 
 const renderSignedInApp = ({ consent = false } = {}) => {
+  window.history.replaceState(null, '', '/');
   localStorage.clear();
   if (consent) localStorage.setItem('cookieConsent', 'true');
   auth.signOut.mockReset();

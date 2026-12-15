@@ -163,21 +163,21 @@ test('pans the view without changing bags and supports keyboard and reset contro
   };
   pointer('pointerdown', 200, 100);
   pointer('pointermove', 350, 160);
-  expect(world).toHaveStyle({ transform: 'translate(150px, 60px)' });
+  expect(world).toHaveStyle({ transform: 'translate(150px, 60px) scale(1)' });
   pointer('pointerup', 350, 160);
   expect(viewport).not.toHaveClass('inventory-grid__canvas-viewport--panning');
   fireEvent.keyDown(viewport, { key: 'ArrowRight' });
-  expect(world).toHaveStyle({ transform: 'translate(70px, 60px)' });
+  expect(world).toHaveStyle({ transform: 'translate(70px, 60px) scale(1)' });
   userEvent.click(screen.getByRole('button', { name: 'Reset canvas view for Adventurer' }));
-  expect(world).toHaveStyle({ transform: 'translate(0px, 0px)' });
+  expect(world).toHaveStyle({ transform: 'translate(0px, 0px) scale(1)' });
   viewport.scrollLeft = 320;
   viewport.scrollTop = 80;
   fireEvent.scroll(viewport);
-  expect(world).toHaveStyle({ transform: 'translate(-320px, -80px)' });
+  expect(world).toHaveStyle({ transform: 'translate(-320px, -80px) scale(1)' });
   expect(viewport.scrollLeft).toBe(0);
   expect(viewport.scrollTop).toBe(0);
   userEvent.click(screen.getByRole('button', { name: 'Reset canvas view for Adventurer' }));
-  expect(world).toHaveStyle({ transform: 'translate(0px, 0px)' });
+  expect(world).toHaveStyle({ transform: 'translate(0px, 0px) scale(1)' });
   expect(inventoryData.containers.pack).not.toHaveProperty('x');
   expect(inventoryData.containers.chest).not.toHaveProperty('y');
 });
@@ -193,37 +193,90 @@ test('touch swipes pan empty canvas and cancellation releases the gesture', () =
   };
   pointer('pointerdown', 250, 250);
   pointer('pointermove', 70, 100);
-  expect(world).toHaveStyle({ transform: 'translate(-180px, -150px)' });
+  expect(world).toHaveStyle({ transform: 'translate(-180px, -150px) scale(1)' });
   pointer('pointercancel', 70, 100);
   expect(viewport).not.toHaveClass('inventory-grid__canvas-viewport--panning');
   pointer('pointermove', 0, 0);
-  expect(world).toHaveStyle({ transform: 'translate(-180px, -150px)' });
+  expect(world).toHaveStyle({ transform: 'translate(-180px, -150px) scale(1)' });
   pointer('pointerdown', 0, 0, false);
   pointer('pointermove', 100, 100, false);
-  expect(world).toHaveStyle({ transform: 'translate(-180px, -150px)' });
+  expect(world).toHaveStyle({ transform: 'translate(-180px, -150px) scale(1)' });
 });
 
-test('move mode pans from a bag without activating its drag handler', () => {
+test('pans from empty bag areas, middle-click, or Space+drag while letting item and bag-handle drags pass through', () => {
   const { container } = render(<PlayerInventory {...props} />);
   const viewport = screen.getByRole('region', { name: 'Adventurer bag canvas' });
   const world = container.querySelector('#canvas-player');
   const bag = screen.getAllByTestId('container-card')[0];
   bag.classList.add('inventory-grid__container-card');
-  const activateDrag = jest.fn();
-  bag.addEventListener('pointerdown', activateDrag);
-  const pointer = (target, type, clientX, clientY) => {
-    const event = new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY });
-    Object.assign(event, { pointerType: 'touch', pointerId: 3, isPrimary: true });
+
+  // No mode toggle buttons should be rendered
+  expect(screen.queryByRole('button', { name: /Move canvas/i })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Interact with items/i })).not.toBeInTheDocument();
+
+  const itemEl = document.createElement('div');
+  itemEl.className = 'inventory-item';
+  bag.appendChild(itemEl);
+  const activateItemDrag = jest.fn();
+  itemEl.addEventListener('pointerdown', activateItemDrag);
+
+  const pointer = (target, type, clientX, clientY, button = 0) => {
+    const event = new MouseEvent(type, { bubbles: true, button, clientX, clientY });
+    Object.assign(event, { pointerType: 'mouse', pointerId: 3, isPrimary: true });
     fireEvent(target, event);
   };
-  userEvent.click(screen.getByRole('button', { name: 'Move canvas for Adventurer' }));
+
+  // Dragging empty area inside a bag card pans the canvas smoothly
   pointer(bag, 'pointerdown', 200, 200);
   pointer(viewport, 'pointermove', 100, 50);
   pointer(viewport, 'pointerup', 100, 50);
-  expect(world).toHaveStyle({ transform: 'translate(-100px, -150px)' });
-  expect(activateDrag).not.toHaveBeenCalled();
-  userEvent.click(screen.getByRole('button', { name: 'Interact with items for Adventurer' }));
-  pointer(bag, 'pointerdown', 200, 200);
-  expect(activateDrag).toHaveBeenCalledTimes(1);
+  expect(world).toHaveStyle({ transform: 'translate(-100px, -150px) scale(1)' });
+
+  // Left-clicking an item lets the item drag handler run without panning
+  pointer(itemEl, 'pointerdown', 200, 200, 0);
+  expect(activateItemDrag).toHaveBeenCalledTimes(1);
   expect(viewport).not.toHaveClass('inventory-grid__canvas-viewport--panning');
+
+  // Middle-clicking even on top of an item pans the canvas without triggering item drag
+  activateItemDrag.mockClear();
+  pointer(itemEl, 'pointerdown', 200, 200, 1);
+  pointer(viewport, 'pointermove', 250, 220, 1);
+  pointer(viewport, 'pointerup', 250, 220, 1);
+  expect(world).toHaveStyle({ transform: 'translate(-50px, -130px) scale(1)' });
+  expect(activateItemDrag).not.toHaveBeenCalled();
+});
+
+test('supports zoom-in, zoom-out, pinch-to-zoom, and reset on the bag canvas', () => {
+  const { container } = render(<PlayerInventory {...props} />);
+  const viewport = screen.getByRole('region', { name: 'Adventurer bag canvas' });
+  const world = container.querySelector('#canvas-player');
+
+  expect(screen.getByText('100%')).toBeInTheDocument();
+  expect(world).toHaveAttribute('data-zoom', '1');
+
+  userEvent.click(screen.getByRole('button', { name: 'Zoom in canvas for Adventurer' }));
+  expect(screen.getByText('115%')).toBeInTheDocument();
+  expect(world).toHaveAttribute('data-zoom', '1.15');
+
+  userEvent.click(screen.getByRole('button', { name: 'Zoom out canvas for Adventurer' }));
+  userEvent.click(screen.getByRole('button', { name: 'Zoom out canvas for Adventurer' }));
+  expect(screen.getByText('85%')).toBeInTheDocument();
+
+  // Two-finger touch pinch zooms smoothly
+  const touch = (type, pointerId, clientX, clientY) => {
+    const event = new MouseEvent(type, { bubbles: true, button: 0, clientX, clientY });
+    Object.assign(event, { pointerType: 'touch', pointerId, isPrimary: pointerId === 1 });
+    fireEvent(viewport, event);
+  };
+  touch('pointerdown', 1, 100, 100);
+  touch('pointerdown', 2, 200, 100); // initial distance 100
+  touch('pointermove', 2, 250, 100); // distance 150 -> 1.5x zoom
+  expect(Number(world.getAttribute('data-zoom'))).toBeGreaterThan(1.1);
+  touch('pointerup', 1, 100, 100);
+  touch('pointerup', 2, 250, 100);
+
+  // Reset restores zoom to 100%
+  userEvent.click(screen.getByRole('button', { name: 'Reset canvas view for Adventurer' }));
+  expect(screen.getByText('100%')).toBeInTheDocument();
+  expect(world).toHaveAttribute('data-zoom', '1');
 });

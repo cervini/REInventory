@@ -1,8 +1,8 @@
 import React from 'react';
-import { BookOpenIcon, BuildingStorefrontIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, BookOpenIcon, BuildingStorefrontIcon, PlusIcon } from '@heroicons/react/24/outline';
 import './InventoryGrid.css';
 
-export default function InventoryActions({ isDM, onOpenCompendium, onAddItem, onCreateMerchant }) {
+export default function InventoryActions({ isDM, onOpenCompendium, onAddItem, onCreateMerchant, onExport }) {
   return (
     <div className="inventory-grid__tools" role="group" aria-label="Inventory tools">
       <button
@@ -26,6 +26,11 @@ export default function InventoryActions({ isDM, onOpenCompendium, onAddItem, on
       {isDM && (
         <button type="button" onClick={onCreateMerchant} className="inventory-grid__tool" aria-label="Create Merchant" title="Create merchant">
           <BuildingStorefrontIcon className="inventory-grid__tool-icon" aria-hidden="true" />
+        </button>
+      )}
+      {onExport && (
+        <button type="button" onClick={onExport} className="inventory-grid__tool" aria-label="Export inventory backup" title="Export backup (JSON)">
+          <ArrowDownTrayIcon className="inventory-grid__tool-icon" aria-hidden="true" />
         </button>
       )}
     </div>

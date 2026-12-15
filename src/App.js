@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { Tooltip } from 'react-tooltip';
@@ -17,15 +17,46 @@ import PrivacyPolicy from './components/policies/PrivacyPolicy';
 import CookiePolicy from './components/policies/CookiePolicy';
 import Compendium from './components/compendium/Compendium';
 
+const readUrlParam = (key) => {
+  if (typeof window === 'undefined') return null;
+  const value = new URLSearchParams(window.location.search).get(key)?.trim();
+  return value && !value.includes('/') ? value : null;
+};
+
+const syncCampaignUrl = (nextCampaignId) => {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('join');
+  if (nextCampaignId) {
+    url.searchParams.set('campaign', nextCampaignId);
+  } else {
+    url.searchParams.delete('campaign');
+  }
+  const nextPath = `${url.pathname}${url.search}${url.hash}`;
+  window.history.replaceState(null, '', nextPath);
+};
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [campaignId, setCampaignId] = useState(null);
+  const [campaignId, setCampaignId] = useState(() => readUrlParam('campaign'));
+  const [pendingJoinCode, setPendingJoinCode] = useState(() => readUrlParam('join'));
   const [campaignInfo, setCampaignInfo] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [currentPage, setCurrentPage] = useState('main'); // 'main', 'privacy', 'cookies', 'compendium'
   const [hasCookieConsent, setHasCookieConsent] = useState(() => !!localStorage.getItem('cookieConsent'));
+
+  const handleSelectCampaign = useCallback((nextId) => {
+    setCampaignId(nextId);
+    setPendingJoinCode(null);
+    syncCampaignUrl(nextId);
+  }, []);
+
+  const handleJoinCodeConsumed = useCallback(() => {
+    setPendingJoinCode(null);
+    syncCampaignUrl(null);
+  }, []);
   
   /**
    * Monitor when the user logs in or logs out and set the related states accordingly
@@ -78,6 +109,7 @@ export default function App() {
     setCampaignInfo(null);
     setCurrentPage('main');
     setShowSettings(false);
+    syncCampaignUrl(null);
   };
 
   /**
@@ -113,22 +145,7 @@ export default function App() {
       return <Auth onShowPolicy={() => setCurrentPage('privacy')} />;
     }
 
-    // --- Consent Check ---
-    // If we have a user, but they haven't consented, show the consent message.
-    if (!hasCookieConsent) {
-      return (
-        <div className="app__consent">
-          <h2 className="app__consent-title">
-            Almost there!
-          </h2>
-          <p className="app__consent-description">
-            To access your campaigns and inventories, please accept our cookie policy by clicking the "Okay, I understand" button in the banner at the bottom of the screen.
-          </p>
-        </div>
-      );
-    }
-
-    // --- Core App Logic (Requires User AND Consent) ---
+    // --- Core App Logic ---
     if (currentPage === 'compendium') {
         return <Compendium onClose={() => setCurrentPage('main')} />;
     }
@@ -142,7 +159,13 @@ export default function App() {
     } else {
       // having no current campaingId shows the CamapaignSelector component
       // therefore setting campaignId as null load the component
-      return <CampaignSelector onCampaignSelected={setCampaignId} />;
+      return (
+        <CampaignSelector
+          onCampaignSelected={handleSelectCampaign}
+          initialJoinCode={pendingJoinCode}
+          onJoinCodeConsumed={handleJoinCodeConsumed}
+        />
+      );
     }
   };
 
@@ -181,7 +204,7 @@ export default function App() {
         <AppHeader
           user={user}
           userProfile={userProfile}
-          campaignId={user && !loading && hasCookieConsent && currentPage === 'main' ? campaignId : null}
+          campaignId={user && !loading && currentPage === 'main' ? campaignId : null}
           campaignName={campaignInfo?.id === campaignId ? campaignInfo.name : 'Campaign'}
           currentPage={currentPage}
           onHome={handleHome}

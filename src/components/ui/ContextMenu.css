@@ -52,3 +52,10 @@
   width: 12rem;
   margin-left: 0.25rem;
 }
+
+.context-menu__submenu--left {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: 0.25rem;
+}
