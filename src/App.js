@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { Tooltip } from 'react-tooltip';
@@ -46,6 +46,13 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [currentPage, setCurrentPage] = useState('main'); // 'main', 'privacy', 'cookies', 'compendium'
   const [hasCookieConsent, setHasCookieConsent] = useState(() => !!localStorage.getItem('cookieConsent'));
+  const tooltipRef = useRef(null);
+
+  useEffect(() => {
+    const closeTooltip = () => tooltipRef.current?.close({ delay: 0 });
+    window.addEventListener('reinventory:close-tooltip', closeTooltip);
+    return () => window.removeEventListener('reinventory:close-tooltip', closeTooltip);
+  }, []);
 
   const handleSelectCampaign = useCallback((nextId) => {
     setCampaignId(nextId);
@@ -184,6 +191,7 @@ export default function App() {
         }}
       />
       <Tooltip
+        ref={tooltipRef}
         id="item-tooltip"
         style={{ zIndex: 9, maxWidth: '300px' }}
         openOnClick={true}

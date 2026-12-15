@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ContextMenu from '../components/ui/ContextMenu';
+import { useLongPress } from '../hooks/useLongPress';
 import { buildExportFilename, buildInventoryExport } from '../utils/exportUtils';
 
 test('ContextMenu toggles submenus on click/tap and closes on Escape', () => {
@@ -54,4 +55,30 @@ test('buildInventoryExport exports full campaign for DM and only own character f
 
   expect(buildExportFilename('Curse of Strahd!', true)).toMatch(/^reinventory-curse-of-strahd-campaign-\d{4}-\d{2}-\d{2}\.json$/);
   expect(buildExportFilename('Curse of Strahd!', false)).toMatch(/^reinventory-curse-of-strahd-character-\d{4}-\d{2}-\d{2}\.json$/);
+});
+
+test('useLongPress opens context menu on desktop right-click and mobile double-tap, but ignores touch long-press', () => {
+  const onOpen = jest.fn();
+  function TouchTarget() {
+    const handlers = useLongPress(onOpen);
+    return <div data-testid="target" {...handlers}>Item</div>;
+  }
+
+  render(<TouchTarget />);
+  const target = screen.getByTestId('target');
+
+  // Desktop right-click opens context menu
+  fireEvent.contextMenu(target);
+  expect(onOpen).toHaveBeenCalledTimes(1);
+
+  // Touch long-press (touchstart + browser-synthesized contextmenu while touch is active) must NOT open context menu
+  onOpen.mockClear();
+  fireEvent.touchStart(target, { touches: [{ clientX: 50, clientY: 50 }] });
+  fireEvent.contextMenu(target);
+  expect(onOpen).not.toHaveBeenCalled();
+  fireEvent.touchEnd(target);
+
+  // Double-tap within 300ms opens context menu
+  fireEvent.touchStart(target, { touches: [{ clientX: 50, clientY: 50 }] });
+  expect(onOpen).toHaveBeenCalledTimes(1);
 });

@@ -234,6 +234,7 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
 
   const handleContextMenu = (event, item, playerId, source, containerId) => {
     event.preventDefault();
+    window.dispatchEvent(new CustomEvent('reinventory:close-tooltip'));
 
     // Prevent the "ghost click" on mobile touch long-presses without leaking desktop listeners
     if (event.touches && event.currentTarget) {
@@ -844,6 +845,8 @@ export default function InventoryGrid({ campaignId, user, userProfile }) {
    * @param {object} event - The drag start event from dnd-kit.
    */
   const handleDragStart = (event) => {
+    window.dispatchEvent(new CustomEvent('reinventory:close-tooltip'));
+    setContextMenu(prev => (prev.visible ? { ...prev, visible: false } : prev));
     const { active } = event;
     if (active.data.current?.type === 'container') {
       const container = active.data.current.container;
