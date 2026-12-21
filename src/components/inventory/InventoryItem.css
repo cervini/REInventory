@@ -36,12 +36,17 @@
   opacity: 0.2;
 }
 
+.inventory-item__icon--color {
+  opacity: 0.65;
+}
+
 .inventory-item__icon-image {
   width: 75%;
   height: 75%;
 }
 
 .inventory-item__name {
+  position: relative;
   overflow: hidden;
   color: hsl(var(--color-text-base));
   font-size: 0.75rem;
@@ -49,6 +54,10 @@
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.inventory-item__name--over-color {
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.9), 0 0 6px rgb(0 0 0 / 0.75);
 }
 
 .inventory-item__quantity {
@@ -60,6 +69,29 @@
   line-height: 1.75rem;
   font-weight: 900;
   pointer-events: none;
+}
+
+.inventory-item__note-badge {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.2rem;
+  display: grid;
+  place-items: center;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 0.2rem;
+  background-color: rgb(0 0 0 / 0.45);
+  color: hsl(var(--color-text-base));
+  pointer-events: none;
+}
+
+.inventory-item__note-badge--dm {
+  color: hsl(var(--color-accent));
+}
+
+.inventory-item__note-badge svg {
+  width: 0.65rem;
+  height: 0.65rem;
 }
 
 @media (min-width: 640px) {

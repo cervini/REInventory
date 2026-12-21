@@ -108,6 +108,25 @@ export const generateItemTooltip = (item, isViewerDM = false) => {
     tooltipHtml += `</div>`;
   }
 
+  // Shared Item Note
+  if (item.note && String(item.note).trim()) {
+    tooltipHtml += `<hr class="item-tooltip__divider">`;
+    tooltipHtml += `<div class="item-tooltip__note">`;
+    tooltipHtml += `<p class="item-tooltip__note-title">Note</p>`;
+    tooltipHtml += `<p class="item-tooltip__note-text">${escapeHtml(String(item.note).trim())}</p>`;
+    tooltipHtml += `</div>`;
+  }
+
+  // DM-only Item Note
+  if (isViewerDM && item.dmNote && String(item.dmNote).trim()) {
+    tooltipHtml += `<hr class="item-tooltip__divider item-tooltip__divider--magic">`;
+    tooltipHtml += `<div class="item-tooltip__magic">`;
+    tooltipHtml += `<p class="item-tooltip__magic-title">DM Note</p>`;
+    tooltipHtml += `<p class="item-tooltip__magic-text">${escapeHtml(String(item.dmNote).trim())}</p>`;
+    tooltipHtml += `<p class="item-tooltip__magic-hidden">(Hidden from player)</p>`;
+    tooltipHtml += `</div>`;
+  }
+
   tooltipHtml += `</div>`;
   return tooltipHtml;
 };

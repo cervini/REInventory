@@ -11,6 +11,60 @@ service cloud.firestore {
     // --- User Data ---
     match /users/{userId} {
       allow read, create, update, delete: if isLoggedIn() && request.auth.uid == userId;
+
+      // Custom Icon Pack: single document ('pack') per user, max 25 uploaded 128x128 icons (<=16 KB Base64 each).
+      // Readable via single-doc get by any signed-in user so party members can render shared item icons.
+      match /customIcons/pack {
+        function validCustomIcon(icon) {
+          return icon is map
+            && icon.keys().hasOnly(['id', 'name', 'src', 'mode'])
+            && icon.id is string && icon.id.size() >= 1 && icon.id.size() <= 40
+            && icon.name is string && icon.name.size() >= 1 && icon.name.size() <= 40
+            && icon.mode in ['silhouette', 'color']
+            && icon.src is string
+            && icon.src.size() <= 16384
+            && icon.src.matches('^data:image/(webp|png);base64,[A-Za-z0-9+/=]+$');
+        }
+
+        function validIconList(icons) {
+          return icons is list
+            && icons.size() <= 25
+            && (icons.size() <= 0 || validCustomIcon(icons[0]))
+            && (icons.size() <= 1 || validCustomIcon(icons[1]))
+            && (icons.size() <= 2 || validCustomIcon(icons[2]))
+            && (icons.size() <= 3 || validCustomIcon(icons[3]))
+            && (icons.size() <= 4 || validCustomIcon(icons[4]))
+            && (icons.size() <= 5 || validCustomIcon(icons[5]))
+            && (icons.size() <= 6 || validCustomIcon(icons[6]))
+            && (icons.size() <= 7 || validCustomIcon(icons[7]))
+            && (icons.size() <= 8 || validCustomIcon(icons[8]))
+            && (icons.size() <= 9 || validCustomIcon(icons[9]))
+            && (icons.size() <= 10 || validCustomIcon(icons[10]))
+            && (icons.size() <= 11 || validCustomIcon(icons[11]))
+            && (icons.size() <= 12 || validCustomIcon(icons[12]))
+            && (icons.size() <= 13 || validCustomIcon(icons[13]))
+            && (icons.size() <= 14 || validCustomIcon(icons[14]))
+            && (icons.size() <= 15 || validCustomIcon(icons[15]))
+            && (icons.size() <= 16 || validCustomIcon(icons[16]))
+            && (icons.size() <= 17 || validCustomIcon(icons[17]))
+            && (icons.size() <= 18 || validCustomIcon(icons[18]))
+            && (icons.size() <= 19 || validCustomIcon(icons[19]))
+            && (icons.size() <= 20 || validCustomIcon(icons[20]))
+            && (icons.size() <= 21 || validCustomIcon(icons[21]))
+            && (icons.size() <= 22 || validCustomIcon(icons[22]))
+            && (icons.size() <= 23 || validCustomIcon(icons[23]))
+            && (icons.size() <= 24 || validCustomIcon(icons[24]));
+        }
+
+        allow get: if isLoggedIn();
+        allow list: if false;
+        allow create, update: if isLoggedIn()
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(['icons', 'updatedAt'])
+          && request.resource.data.updatedAt is number
+          && validIconList(request.resource.data.icons);
+        allow delete: if isLoggedIn() && request.auth.uid == userId;
+      }
     }
 
     match /compendiums/{userId}/{path=**} {
@@ -64,6 +118,23 @@ service cloud.firestore {
           && request.resource.data.players.size() == resource.data.players.size() - 1;
       }
 
+      function hasValidCampaignTheme(data) {
+        return !('theme' in data)
+          || data.theme in ['fantasy', 'cyberpunk', 'vampire', 'eldritch', 'wasteland', 'space'];
+      }
+
+      function hasValidCampaignDefaults(data) {
+        return (!('defaultWeightUnit' in data) || data.defaultWeightUnit in ['lbs', 'kg'])
+          && (!('currencyConfig' in data) || (
+            data.currencyConfig is map
+            && data.currencyConfig.enabled is bool
+            && data.currencyConfig.decimals is bool
+            && data.currencyConfig.denominations is list
+            && data.currencyConfig.denominations.size() >= 1
+            && data.currencyConfig.denominations.size() <= 3
+          ));
+      }
+
       // Single-doc get is allowed so authenticated users can join via secret join code,
       // while list queries are restricted to campaigns the user owns or belongs to.
       allow get: if isLoggedIn();
@@ -76,10 +147,12 @@ service cloud.firestore {
         && request.resource.data.dmId == request.auth.uid
         && request.resource.data.players is list
         && request.auth.uid in request.resource.data.players
-        && request.resource.data.players.size() <= 50;
+        && request.resource.data.players.size() <= 50
+        && hasValidCampaignTheme(request.resource.data)
+        && hasValidCampaignDefaults(request.resource.data);
 
       allow update: if isLoggedIn() && (
-        (isCampaignDM() && request.resource.data.dmId == resource.data.dmId)
+        (isCampaignDM() && request.resource.data.dmId == resource.data.dmId && hasValidCampaignTheme(request.resource.data) && hasValidCampaignDefaults(request.resource.data))
         || isSelfJoiningCampaign()
         || isSelfLeavingCampaign()
       );
@@ -117,7 +190,8 @@ service cloud.firestore {
 
       function validInventorySize() {
         return (!('trayItems' in request.resource.data) || (request.resource.data.trayItems is list && request.resource.data.trayItems.size() <= 200))
-          && (!('equippedItems' in request.resource.data) || (request.resource.data.equippedItems is list && request.resource.data.equippedItems.size() <= 100));
+          && (!('equippedItems' in request.resource.data) || (request.resource.data.equippedItems is list && request.resource.data.equippedItems.size() <= 100))
+          && (!('notes' in request.resource.data) || (request.resource.data.notes is list && request.resource.data.notes.size() <= 25));
       }
 
       function validContainerSize() {

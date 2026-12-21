@@ -266,7 +266,7 @@ test('creates a campaign with Enter and preserves the DM inventory and backpack 
   userEvent.type(screen.getByLabelText('Campaign name'), '  New adventure  {enter}');
   await waitFor(() => expect(onCampaignSelected).toHaveBeenCalledWith('ancient-dragon-keeper'));
   expect(batch.set).toHaveBeenNthCalledWith(1, { path: 'campaigns/ancient-dragon-keeper' }, {
-    dmId: 'player', name: 'New adventure', players: ['player'],
+    dmId: 'player', name: 'New adventure', theme: 'fantasy', players: ['player'],
     layout: { order: ['player'], visible: { player: true } },
   });
   expect(batch.set).toHaveBeenNthCalledWith(2, { path: 'campaigns/ancient-dragon-keeper/inventories/player' }, {
@@ -276,6 +276,29 @@ test('creates a campaign with Enter and preserves the DM inventory and backpack 
     name: 'Backpack', gridItems: [], gridWidth: 10, gridHeight: 5,
   });
   expect(batch.commit).toHaveBeenCalledTimes(1);
+});
+
+test('creates a campaign with a chosen theme preset and shows theme badges on themed campaigns', async () => {
+  const batch = { set: jest.fn(), update: jest.fn(), delete: jest.fn(), commit: jest.fn().mockResolvedValue() };
+  writeBatch.mockReturnValue(batch);
+  const onCampaignSelected = await renderCampaigns([
+    { id: 'night-city-run', name: 'Night City Run', theme: 'cyberpunk', dmId: 'player', players: ['player'] },
+  ]);
+
+  expect(within(screen.getByRole('list', { name: 'Campaigns' })).getByText('Cyberpunk')).toBeInTheDocument();
+
+  userEvent.type(screen.getByLabelText('Campaign name'), 'Masquerade Chronicle');
+  userEvent.click(screen.getByRole('radio', { name: /Gothic/i }));
+  userEvent.click(screen.getByRole('button', { name: 'Create campaign', exact: true }));
+
+  await waitFor(() => expect(onCampaignSelected).toHaveBeenCalledWith('ancient-dragon-keeper'));
+  expect(batch.set).toHaveBeenNthCalledWith(1, { path: 'campaigns/ancient-dragon-keeper' }, {
+    dmId: 'player',
+    name: 'Masquerade Chronicle',
+    theme: 'vampire',
+    players: ['player'],
+    layout: { order: ['player'], visible: { player: true } },
+  });
 });
 
 test('creation locks duplicate requests and does not show a join progress label', async () => {

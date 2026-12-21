@@ -26,7 +26,7 @@
 .add-item__title {
   margin: 0;
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 2rem;
@@ -80,7 +80,7 @@
 
 .add-item__section-title {
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1rem;
   font-weight: 700;
 }

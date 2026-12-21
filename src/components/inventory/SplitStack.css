@@ -23,7 +23,7 @@
 .split-stack__title {
   margin-bottom: 1rem;
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.5rem;
   line-height: 2rem;
   font-weight: 700;

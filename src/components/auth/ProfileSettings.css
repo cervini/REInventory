@@ -36,7 +36,7 @@
 
 .profile-settings__title {
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.25rem;
   line-height: 1.5;
   overflow-wrap: anywhere;

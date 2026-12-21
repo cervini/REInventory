@@ -26,7 +26,7 @@
 .whats-new-modal__title {
   margin-bottom: 1rem;
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 2rem;
@@ -52,7 +52,7 @@
 .whats-new-modal__heading {
   padding-top: 0.5rem;
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.125rem;
   line-height: 1.75rem;
 }
@@ -91,7 +91,7 @@
   padding: 0.5rem 1rem;
   border-radius: 0.25rem;
   background-color: hsl(var(--color-primary));
-  color: hsl(var(--color-text-base));
+  color: hsl(var(--color-background));
   font-weight: 700;
   transition: background-color 200ms, color 200ms;
 }

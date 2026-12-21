@@ -7,7 +7,13 @@ import JoinCampaign from './JoinCampaign';
 import BuyMeACoffeeButton from '../ui/BuyMeACoffeeButton';
 import WhatsNewModal, { whatsNewConfig } from '../ui/WhatsNewModal';
 import ActionModal from '../ui/ActionModal';
+import ThemePresetPicker from './ThemePresetPicker';
 import { generateJoinCode } from '../../utils/codeGenerator';
+import {
+  DEFAULT_CAMPAIGN_THEME,
+  getCampaignTheme,
+  resolveCampaignThemeId,
+} from '../../utils/themeUtils';
 import './CampaignSelector.css';
 
 // Recieve a function from App.js to set the active campaign
@@ -17,6 +23,7 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
   const [fetchError, setFetchError] = useState('');
   const [reloadCount, setReloadCount] = useState(0);
   const [campaignName, setCampaignName] = useState('');
+  const [campaignTheme, setCampaignTheme] = useState(DEFAULT_CAMPAIGN_THEME);
   const [joinCode, setJoinCode] = useState(initialJoinCode || '');
   const [myCampaigns, setMyCampaigns] = useState([]);
   const [search, setSearch] = useState('');
@@ -151,6 +158,7 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
       batch.set(campaignRef, {
         dmId: currentUser.uid,
         name: campaignName.trim(),
+        theme: resolveCampaignThemeId(campaignTheme),
         players: [currentUser.uid],
         layout: {
           order: [currentUser.uid],
@@ -395,6 +403,16 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
                     <span className="campaign-selector__name">{campaign.name || 'Unnamed campaign'}</span>
                     <span className="campaign-selector__metadata">
                       <span className={`campaign-selector__role${isDM ? ' campaign-selector__role--dm' : ''}`}>{isDM ? 'DM' : 'Player'}</span>
+                      {campaign.theme && resolveCampaignThemeId(campaign.theme) !== DEFAULT_CAMPAIGN_THEME && (
+                        <span className="campaign-selector__theme-badge">
+                          <span
+                            className="campaign-selector__theme-dot"
+                            style={{ backgroundColor: getCampaignTheme(campaign.theme).swatches[2] }}
+                            aria-hidden="true"
+                          />
+                          {getCampaignTheme(campaign.theme).shortName}
+                        </span>
+                      )}
                       <span className="campaign-selector__code">{campaign.id}</span>
                     </span>
                   </span>
@@ -426,6 +444,16 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
             <h3 className="campaign-selector__form-title" id="create-campaign-title">Create campaign</h3>
             <label className="campaign-selector__label" htmlFor="campaign-name">Campaign name</label>
             <input id="campaign-name" name="campaignName" type="text" placeholder="The Lost Kingdom" autoComplete="off" required readOnly={loading} value={campaignName} onChange={event => { setCampaignName(event.target.value); setCreateError(''); }} aria-describedby={createError ? 'create-campaign-error' : undefined} className="campaign-selector__input" />
+            <div className="campaign-selector__theme-field">
+              <span className="campaign-selector__label" id="create-campaign-theme-label">Theme</span>
+              <ThemePresetPicker
+                value={campaignTheme}
+                onChange={setCampaignTheme}
+                disabled={loading}
+                compact={true}
+                labelId="create-campaign-theme-label"
+              />
+            </div>
             {createError && <p className="campaign-selector__field-error" id="create-campaign-error" role="alert">{createError}</p>}
             <button type="submit" disabled={loading} className="campaign-selector__form-button campaign-selector__form-button--primary">
               <PlusIcon className="campaign-selector__icon" aria-hidden="true" />

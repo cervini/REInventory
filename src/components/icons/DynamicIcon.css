@@ -1,0 +1,15 @@
+:where(.dynamic-icon__img) {
+  width: 100%;
+  height: 100%;
+}
+
+.dynamic-icon__img {
+  display: block;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.dynamic-icon__img--silhouette {
+  filter: brightness(0);
+}

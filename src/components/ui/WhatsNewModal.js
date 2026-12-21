@@ -7,27 +7,34 @@ import './WhatsNewModal.css';
 // 2. Set the 'expiryDate' for when the message should stop appearing.
 // 3. Update the 'title' and 'content'.
 export const whatsNewConfig = {
-  version: '2026-12-15-v3-7-2-canvas-and-backups',
-  expiryDate: '2027-01-31',
-  title: 'Version 3.7.2: Smoother Canvas, Zoom & Backups',
+  version: '2026-12-22-v4-0-0-sunsetting-over-all-the-realms',
+  expiryDate: '2027-03-31',
+  title: 'Version 4.0.0: Sunsetting Over All the Realms',
   content: (
     <div className="whats-new-modal__content">
-      <p>This release focuses on making everyday inventory management smoother, safer, and ready for the long haul.</p>
+      <p>This release expands REInventory beyond classic fantasy so your table can run any setting cleanly.</p>
 
-      <h2 className="whats-new-modal__heading">Fluid Bag Canvas &amp; Zoom</h2>
-      <p>The old Interact/Move mode switch is gone! Drag any empty space or empty bag cell to pan, or use <strong>Middle-Click / Space + drag</strong> from anywhere. You can now <strong>zoom in and out (50%–175%)</strong> using the toolbar buttons, <strong>Ctrl/Cmd + scroll</strong>, or <strong>two-finger pinch</strong> on touchscreens, and dragging items near the edge auto-pans the canvas.</p>
-
-      <hr className="whats-new-modal__divider" />
-
-      <h2 className="whats-new-modal__heading">Invite Links &amp; JSON Backups</h2>
-      <p>DMs can now copy a <strong>clickable invite link</strong> from the Share menu, refreshing the page keeps you inside your active campaign, and anyone can download a <strong>JSON backup</strong> of their character (or full campaign for DMs) directly from the toolbar.</p>
+      <h2 className="whats-new-modal__heading">Campaign Themes &amp; Typography</h2>
+      <p>DMs can now pick from six setting presets—<strong>Classic Fantasy</strong>, <strong>Cyberpunk / Neon</strong>, <strong>Gothic / Vampire</strong>, <strong>Eldritch / 1920s Noir</strong>, <strong>Wasteland</strong>, and <strong>Space Opera</strong>—changing colors, item tones, and fonts live for everyone connected.</p>
 
       <hr className="whats-new-modal__divider" />
 
-      <h2 className="whats-new-modal__heading">Reliability, Mobile &amp; Security Fixes</h2>
-      <p>Fixed multi-player backpack drag alignment in DM view, equipped-item deletion &amp; magic reveal, Floor/Ground stack splitting, merchant purchase edge cases, mobile context submenus (<strong>Send to...</strong>), and tightened Firestore security rules.</p>
+      <h2 className="whats-new-modal__heading">Custom Item Icons</h2>
+      <p>Upload up to <strong>25 custom icons</strong> (smoothly auto-compressed to 128×128 with optional white-background removal) or paste any <strong>HTTPS image URL</strong> with no slot limit, and choose between the classic monochrome <strong>Silhouette</strong> style or <strong>Original colors</strong>.</p>
 
-      <p><strong>Project Status:</strong> REInventory is now feature-complete and entering maintenance mode—the app will remain <strong>free and online</strong> for your campaigns!</p>
+      <hr className="whats-new-modal__divider" />
+
+      <h2 className="whats-new-modal__heading">Unified Campaign Settings &amp; Custom Currencies</h2>
+      <p>All campaign-wide DM controls now live in one <strong>Campaign Settings</strong> dialog—including customizable <strong>1–3 coin systems</strong>, <strong>decimal currencies</strong> (like Eurodollars or Dollars) with full merchant support, default weight units, backpack sizes, and party layout.</p>
+
+      <hr className="whats-new-modal__divider" />
+
+      <h2 className="whats-new-modal__heading">Item &amp; Character Notes</h2>
+      <p>Right-click (or double-tap on mobile) any item to attach a <strong>Note</strong> visible in its tooltip, or use the collapsible <strong>Notes</strong> section on character sheets and the DM workspace—with support for secret <strong>DM-only</strong> notes.</p>
+
+      <hr className="whats-new-modal__divider" />
+
+      <p><strong>Project Status:</strong> Over the next few weeks, a few final polishing updates will roll out before active development on REInventory is sunsetted—the app will remain <strong>free and online</strong> for your campaigns!</p>
     </div>
   ),
 };
@@ -41,23 +48,26 @@ export const whatsNewConfig = {
 export default function WhatsNewModal({ onClose }) {
   return (
     <div className="whats-new-modal" onClick={onClose}>
-      <div 
-        className="whats-new-modal__dialog" 
+      <div
+        className="whats-new-modal__dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={whatsNewConfig.title}
         onClick={(e) => e.stopPropagation()}
       >
         <h3 className="whats-new-modal__title">{whatsNewConfig.title}</h3>
-        
+
         <div className="whats-new-modal__body">
           {whatsNewConfig.content}
         </div>
 
         <div className="whats-new-modal__footer">
-          <button 
-            type="button" 
-            onClick={onClose} 
+          <button
+            type="button"
+            onClick={onClose}
             className="whats-new-modal__close"
           >
-            Let's Play!
+            Let&apos;s Play!
           </button>
         </div>
       </div>

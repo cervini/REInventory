@@ -141,7 +141,7 @@ export default function JoinCampaign({ campaignId, onClose, onJoinSuccess, isDMA
         ownerId: currentUser.uid,
         trayItems: startingItems,
         totalMaxWeight: isDM ? 150 : 100,
-        weightUnit: 'lbs',
+        weightUnit: campaignData?.defaultWeightUnit === 'kg' ? 'kg' : 'lbs',
         ...(isDM ? { strength: 10, size: 'Medium', useCalculatedWeight: true } : {}),
         currency: { gp: 0, sp: 0, cp: 0 },
       });

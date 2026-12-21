@@ -1,16 +1,155 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400..900&display=swap');
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400..900&family=Lato:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Cinzel:wght@400..900&family=Cormorant+Garamond:wght@600;700&family=Exo+2:wght@600;700&family=IBM+Plex+Sans:wght@400;600;700&family=Lato:wght@400;700&family=Libre+Baskerville:wght@700&family=Orbitron:wght@600;700&family=Share+Tech+Mono&family=Spectral:wght@400;600;700&display=swap');
 @import '@unocss/reset/tailwind.css';
 
 :root {
+  --font-heading: 'Cinzel', serif;
+  --font-body: 'Lato', sans-serif;
+
   --color-background: 25 10% 12%;   /* Very Dark, Warm Brown/Gray */
   --color-surface: 25 10% 20%;      /* Dusty Dark Brown for cards/modals */
-  --color-text-base: 40 25% 92%;   /* Desaturated Beige (Off-White) */
-  --color-text-muted: 40 15% 65%;  /* Muted Beige for secondary text */
+  --color-text-base: 40 25% 92%;    /* Desaturated Beige (Off-White) */
+  --color-text-muted: 40 15% 65%;   /* Muted Beige for secondary text */
   --color-accent: 40 30% 75%;       /* Brighter Beige for highlights */
   --color-primary: 40 30% 75%;      /* Using the accent beige for primary actions */
   --color-destructive: 10 30% 40%;  /* Desaturated, Rusty Red for danger */
+  --color-shop-accent: 164 26% 71%;
+
+  --item-weapon: #7f1d1d;
+  --item-armor: #075985;
+  --item-potion: #115e59;
+  --item-magic: #581c87;
+  --item-treasure: #b45309;
+  --item-gear: #365314;
+  --item-ammunition: #713f12;
+  --item-tool: #312e81;
+  --item-other: #44403c;
+
   --cell-size: 4rem;
+}
+
+/* Cyberpunk / Neon */
+:root[data-campaign-theme="cyberpunk"] {
+  --font-heading: 'Orbitron', sans-serif;
+  --font-body: 'Chakra Petch', sans-serif;
+
+  --color-background: 229 35% 8%;
+  --color-surface: 226 32% 16%;
+  --color-text-base: 190 45% 94%;
+  --color-text-muted: 215 20% 66%;
+  --color-accent: 185 92% 57%;
+  --color-primary: 328 89% 64%;
+  --color-destructive: 350 74% 48%;
+  --color-shop-accent: 160 84% 62%;
+
+  --item-weapon: #881337;
+  --item-armor: #0369a1;
+  --item-potion: #0f766e;
+  --item-magic: #6b21a8;
+  --item-treasure: #b45309;
+  --item-gear: #166534;
+  --item-ammunition: #854d0e;
+  --item-tool: #3730a3;
+  --item-other: #334155;
+}
+
+/* Gothic / Vampire */
+:root[data-campaign-theme="vampire"] {
+  --font-heading: 'Cormorant Garamond', serif;
+  --font-body: 'Spectral', serif;
+
+  --color-background: 345 18% 8%;
+  --color-surface: 343 18% 14%;
+  --color-text-base: 350 18% 93%;
+  --color-text-muted: 345 10% 64%;
+  --color-accent: 350 76% 63%;
+  --color-primary: 350 74% 62%;
+  --color-destructive: 0 65% 42%;
+  --color-shop-accent: 280 30% 74%;
+
+  --item-weapon: #6e1420;
+  --item-armor: #173d5e;
+  --item-potion: #144a46;
+  --item-magic: #48176e;
+  --item-treasure: #8f400c;
+  --item-gear: #283f15;
+  --item-ammunition: #593011;
+  --item-tool: #272466;
+  --item-other: #332c2f;
+}
+
+/* Eldritch / 1920s Noir */
+:root[data-campaign-theme="eldritch"] {
+  --font-heading: 'Libre Baskerville', serif;
+  --font-body: 'IBM Plex Sans', sans-serif;
+
+  --color-background: 185 28% 9%;
+  --color-surface: 184 24% 16%;
+  --color-text-base: 48 24% 91%;
+  --color-text-muted: 175 14% 63%;
+  --color-accent: 162 53% 61%;
+  --color-primary: 44 58% 65%;
+  --color-destructive: 8 52% 42%;
+  --color-shop-accent: 44 58% 68%;
+
+  --item-weapon: #732022;
+  --item-armor: #134e6f;
+  --item-potion: #115e59;
+  --item-magic: #4a236b;
+  --item-treasure: #9a5212;
+  --item-gear: #2d4c23;
+  --item-ammunition: #65401a;
+  --item-tool: #2b3467;
+  --item-other: #354242;
+}
+
+/* Wasteland / Post-Apocalyptic */
+:root[data-campaign-theme="wasteland"] {
+  --font-heading: 'Share Tech Mono', monospace;
+  --font-body: 'Chakra Petch', sans-serif;
+
+  --color-background: 34 15% 10%;
+  --color-surface: 34 15% 17%;
+  --color-text-base: 42 30% 90%;
+  --color-text-muted: 36 14% 62%;
+  --color-accent: 35 91% 58%;
+  --color-primary: 35 91% 58%;
+  --color-destructive: 12 65% 42%;
+  --color-shop-accent: 84 42% 62%;
+
+  --item-weapon: #78231b;
+  --item-armor: #1c4c66;
+  --item-potion: #1e564a;
+  --item-magic: #542869;
+  --item-treasure: #9e530e;
+  --item-gear: #3a4f1c;
+  --item-ammunition: #6b4316;
+  --item-tool: #36396b;
+  --item-other: #423f38;
+}
+
+/* Space Opera / Sci-Fi */
+:root[data-campaign-theme="space"] {
+  --font-heading: 'Exo 2', sans-serif;
+  --font-body: 'IBM Plex Sans', sans-serif;
+
+  --color-background: 217 40% 10%;
+  --color-surface: 218 34% 17%;
+  --color-text-base: 210 35% 94%;
+  --color-text-muted: 214 20% 66%;
+  --color-accent: 202 91% 64%;
+  --color-primary: 202 91% 64%;
+  --color-destructive: 354 66% 46%;
+  --color-shop-accent: 175 68% 62%;
+
+  --item-weapon: #831d32;
+  --item-armor: #075985;
+  --item-potion: #0d6866;
+  --item-magic: #5b21b6;
+  --item-treasure: #b45309;
+  --item-gear: #1e5a34;
+  --item-ammunition: #784514;
+  --item-tool: #312e81;
+  --item-other: #334155;
 }
 
 @media (max-width: 640px) {
@@ -27,11 +166,12 @@
 
 body {
   margin: 0;
+  font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  
   background-color: hsl(var(--color-background));
   color: hsl(var(--color-text-base));
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
 /* Hide arrows in Chrome, Safari, Edge, Opera */
@@ -46,25 +186,27 @@ input[type=number] {
   -moz-appearance: textfield;
 }
 
-.item-type--weapon { background-color: #7f1d1d; }
-.item-type--armor { background-color: #075985; }
-.item-type--potion { background-color: #115e59; }
-.item-type--magic { background-color: #581c87; }
-.item-type--treasure { background-color: #b45309; }
-.item-type--gear { background-color: #365314; }
-.item-type--ammunition { background-color: #713f12; }
-.item-type--tool { background-color: #312e81; }
-.item-type--other { background-color: #44403c; }
+.item-type--weapon { background-color: var(--item-weapon); }
+.item-type--armor { background-color: var(--item-armor); }
+.item-type--potion { background-color: var(--item-potion); }
+.item-type--magic { background-color: var(--item-magic); }
+.item-type--treasure { background-color: var(--item-treasure); }
+.item-type--gear { background-color: var(--item-gear); }
+.item-type--ammunition { background-color: var(--item-ammunition); }
+.item-type--tool { background-color: var(--item-tool); }
+.item-type--other { background-color: var(--item-other); }
 
 .item-tooltip {
   max-width: 20rem;
   color: hsl(var(--color-text-base));
+  font-family: var(--font-body);
   font-size: 0.875rem;
   line-height: 1.25rem;
   text-align: left;
 }
 
 .item-tooltip__title {
+  font-family: var(--font-heading);
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.5rem;
@@ -116,8 +258,18 @@ input[type=number] {
 }
 
 .item-tooltip__description,
-.item-tooltip__magic-text {
+.item-tooltip__magic-text,
+.item-tooltip__note-text {
   white-space: pre-wrap;
+}
+
+.item-tooltip__note {
+  color: hsl(var(--color-text-base) / 0.92);
+}
+
+.item-tooltip__note-title {
+  color: hsl(var(--color-accent));
+  font-weight: 700;
 }
 
 .item-tooltip__magic {

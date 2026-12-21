@@ -5,7 +5,7 @@
   height: 100vh;
   padding: 1rem 0 0 0;
   color: hsl(var(--color-text-base));
-  font-family: Lato, sans-serif;
+  font-family: var(--font-body);
 }
 
 .app__consent {

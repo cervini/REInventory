@@ -1,3 +1,44 @@
+function sanitizeItemForPlayer(item) {
+  if (!item || typeof item !== 'object') return item;
+  const { dmNote, ...rest } = item;
+  if (rest.magicProperties && !rest.magicPropertiesVisible) {
+    const { magicProperties, ...withoutHiddenMagic } = rest;
+    return withoutHiddenMagic;
+  }
+  return rest;
+}
+
+function sanitizeInventoryForPlayer(inv) {
+  if (!inv || typeof inv !== 'object') return inv;
+  const sanitized = { ...inv };
+  if (Array.isArray(sanitized.notes)) {
+    sanitized.notes = sanitized.notes.filter((n) => n && !n.dmOnly);
+  }
+  if (Array.isArray(sanitized.trayItems)) {
+    sanitized.trayItems = sanitized.trayItems.map(sanitizeItemForPlayer);
+  }
+  if (Array.isArray(sanitized.equippedItems)) {
+    sanitized.equippedItems = sanitized.equippedItems.map(sanitizeItemForPlayer);
+  }
+  if (sanitized.containers && typeof sanitized.containers === 'object') {
+    sanitized.containers = Object.fromEntries(
+      Object.entries(sanitized.containers).map(([cid, container]) => [
+        cid,
+        {
+          ...container,
+          ...(Array.isArray(container.gridItems)
+            ? { gridItems: container.gridItems.map(sanitizeItemForPlayer) }
+            : {}),
+          ...(Array.isArray(container.trayItems)
+            ? { trayItems: container.trayItems.map(sanitizeItemForPlayer) }
+            : {}),
+        },
+      ])
+    );
+  }
+  return sanitized;
+}
+
 /**
  * Builds a clean JSON-serializable backup payload for a campaign (DM)
  * or a single character inventory (player).
@@ -5,7 +46,7 @@
 export function buildInventoryExport({ campaign, inventories = {}, isDM = false, userId }) {
   const exportedInventories = isDM
     ? inventories
-    : (userId && inventories[userId] ? { [userId]: inventories[userId] } : {});
+    : (userId && inventories[userId] ? { [userId]: sanitizeInventoryForPlayer(inventories[userId]) } : {});
 
   return {
     schemaVersion: 1,
@@ -14,6 +55,9 @@ export function buildInventoryExport({ campaign, inventories = {}, isDM = false,
     campaign: {
       id: campaign?.id || '',
       name: campaign?.name || 'Unnamed campaign',
+      ...(campaign?.theme ? { theme: campaign.theme } : {}),
+      ...(campaign?.defaultWeightUnit ? { defaultWeightUnit: campaign.defaultWeightUnit } : {}),
+      ...(campaign?.currencyConfig ? { currencyConfig: campaign.currencyConfig } : {}),
       ...(isDM && campaign?.defaultBackpackSize ? { defaultBackpackSize: campaign.defaultBackpackSize } : {}),
     },
     inventories: exportedInventories,

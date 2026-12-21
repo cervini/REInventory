@@ -1,68 +1,294 @@
-/**
- * Constants for currency conversion
- * 1 GP = 10 SP = 100 CP
- */
-const RATES = {
-  gp: 100,
-  sp: 10,
-  cp: 1,
+const COIN_SLOTS = [
+  { key: 'gp', defaultColor: 'gold' },
+  { key: 'sp', defaultColor: 'silver' },
+  { key: 'cp', defaultColor: 'copper' },
+];
+
+export const DEFAULT_CURRENCY_CONFIG = {
+  enabled: true,
+  decimals: false,
+  denominations: [
+    { key: 'gp', name: 'Gold', symbol: 'GP', rate: 100, color: 'gold' },
+    { key: 'sp', name: 'Silver', symbol: 'SP', rate: 10, color: 'silver' },
+    { key: 'cp', name: 'Copper', symbol: 'CP', rate: 1, color: 'copper' },
+  ],
 };
 
+export const CURRENCY_PRESETS = [
+  {
+    id: 'classic',
+    label: 'Classic (GP / SP / CP)',
+    config: DEFAULT_CURRENCY_CONFIG,
+  },
+  {
+    id: 'eurodollars',
+    label: 'Eurodollars (eb)',
+    config: {
+      enabled: true,
+      decimals: true,
+      denominations: [
+        { key: 'gp', name: 'Eurodollars', symbol: 'eb', rate: 1, color: 'gold' },
+      ],
+    },
+  },
+  {
+    id: 'dollars',
+    label: 'Dollars ($)',
+    config: {
+      enabled: true,
+      decimals: true,
+      denominations: [
+        { key: 'gp', name: 'Dollars', symbol: '$', rate: 1, color: 'gold' },
+      ],
+    },
+  },
+  {
+    id: 'credits',
+    label: 'Credits (cr)',
+    config: {
+      enabled: true,
+      decimals: true,
+      denominations: [
+        { key: 'gp', name: 'Credits', symbol: 'cr', rate: 1, color: 'gold' },
+      ],
+    },
+  },
+  {
+    id: 'caps',
+    label: 'Bottle Caps',
+    config: {
+      enabled: true,
+      decimals: false,
+      denominations: [
+        { key: 'gp', name: 'Bottle Caps', symbol: 'caps', rate: 1, color: 'gold' },
+      ],
+    },
+  },
+  {
+    id: 'none',
+    label: 'No Currency',
+    config: {
+      enabled: false,
+      decimals: false,
+      denominations: DEFAULT_CURRENCY_CONFIG.denominations,
+    },
+  },
+];
+
 /**
- * Parses a cost string into a copper value.
- * Supports formats like "10gp", "5 sp", "100cp".
- * Returns 0 if invalid or free.
- * @param {string} costStr 
- * @returns {number} Value in Copper Pieces (CP)
+ * Normalizes a partial or undefined campaign currencyConfig into a safe, complete object.
  */
-export const parseCostToCp = (costStr) => {
+export function normalizeCurrencyConfig(rawConfig) {
+  if (!rawConfig || typeof rawConfig !== 'object') {
+    return {
+      enabled: true,
+      decimals: false,
+      denominations: DEFAULT_CURRENCY_CONFIG.denominations.map((d) => ({ ...d })),
+    };
+  }
+
+  const enabled = rawConfig.enabled !== false;
+  const decimals = Boolean(rawConfig.decimals);
+  const rawDenoms = Array.isArray(rawConfig.denominations) ? rawConfig.denominations : [];
+
+  if (rawDenoms.length === 0) {
+    return {
+      enabled,
+      decimals,
+      denominations: DEFAULT_CURRENCY_CONFIG.denominations.map((d) => ({ ...d })),
+    };
+  }
+
+  const denominations = rawDenoms.slice(0, 3).map((denom, index) => {
+    const slot = COIN_SLOTS[index];
+    const fallback = DEFAULT_CURRENCY_CONFIG.denominations[index];
+    const name = String(denom?.name || '').trim().slice(0, 30) || fallback.name;
+    const symbol = String(denom?.symbol || '').trim().slice(0, 10) || name.slice(0, 4);
+    const parsedRate = Number(denom?.rate);
+    const rate = Number.isFinite(parsedRate) && parsedRate >= 1
+      ? Math.round(parsedRate)
+      : 1;
+    const color = ['gold', 'silver', 'copper'].includes(denom?.color)
+      ? denom.color
+      : slot.defaultColor;
+
+    return {
+      key: slot.key,
+      name,
+      symbol,
+      rate: rawDenoms.length === 1 ? 1 : rate,
+      color,
+    };
+  });
+
+  return {
+    enabled,
+    decimals,
+    denominations,
+  };
+}
+
+export function roundCurrencyValue(value, decimals = false) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  if (!decimals) return Math.round(numeric);
+  return Math.round(numeric * 100) / 100;
+}
+
+export function formatCurrencyAmount(value, decimals = false) {
+  const rounded = roundCurrencyValue(value, decimals);
+  if (!decimals) return String(rounded);
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
+export function getCostPlaceholder(rawConfig) {
+  const config = normalizeCurrencyConfig(rawConfig);
+  const primary = config.denominations[0] || DEFAULT_CURRENCY_CONFIG.denominations[0];
+  return config.decimals ? `15.50 ${primary.symbol}` : `15 ${primary.symbol}`;
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function parseNumericToken(token, allowDecimals) {
+  let clean = String(token || '').trim();
+  if (!clean) return NaN;
+  if (allowDecimals && /^\d+,\d{1,2}$/.test(clean)) {
+    clean = clean.replace(',', '.');
+  } else {
+    clean = clean.replace(/,/g, '');
+  }
+  const value = Number(clean);
+  return Number.isFinite(value) && value >= 0 ? value : NaN;
+}
+
+/**
+ * Parses an item cost string into integer base sub-units.
+ * - For default D&D config (GP=100, SP=10, CP=1, decimals=false), returns value in CP.
+ * - For decimal configs (e.g. Eurodollars, rate=1, decimals=true), returns value in cents (1 eb = 100).
+ * Supports suffix ("15 gp", "12.50 eb", "25 Eurodollars"), prefix ("$12.50", "€$ 25"),
+ * compound costs ("2 gp 5 sp"), and bare numbers ("25.50" -> primary denomination).
+ */
+export const parseCostToCp = (costStr, rawConfig) => {
   if (!costStr || typeof costStr !== 'string') return 0;
-  
-  const normalized = costStr.toLowerCase().trim();
-  const match = normalized.match(/(\d+)\s*(gp|sp|cp)/);
+  const config = normalizeCurrencyConfig(rawConfig);
+  if (!config.enabled) return 0;
 
-  if (!match) return 0;
+  const trimmed = costStr.trim();
+  if (!trimmed) return 0;
 
-  const value = parseInt(match[1], 10);
-  const unit = match[2];
+  const subScale = config.decimals ? 100 : 1;
 
-  return value * (RATES[unit] || 0);
+  // Build lookup of unit aliases -> denomination (longest alias first)
+  const unitEntries = [];
+  config.denominations.forEach((denom) => {
+    const sym = denom.symbol.trim().toLowerCase();
+    const name = denom.name.trim().toLowerCase();
+    if (sym) unitEntries.push({ alias: sym, rate: denom.rate });
+    if (name && name !== sym) unitEntries.push({ alias: name, rate: denom.rate });
+  });
+  unitEntries.sort((a, b) => b.alias.length - a.alias.length);
+
+  if (unitEntries.length > 0) {
+    const aliasPattern = unitEntries.map((u) => escapeRegExp(u.alias)).join('|');
+    const numberPattern = '\\d+(?:[.,]\\d{1,2})?';
+    // Match either "<number> <unit>" or "<unit> <number>"
+    const combinedRegex = new RegExp(
+      `(${numberPattern})\\s*(${aliasPattern})(?![a-z])|(${aliasPattern})\\s*(${numberPattern})`,
+      'gi'
+    );
+
+    let totalBase = 0;
+    let matchedAny = false;
+    let match;
+    while ((match = combinedRegex.exec(trimmed)) !== null) {
+      const rawNum = match[1] ?? match[4];
+      const rawUnit = (match[2] ?? match[3] ?? '').toLowerCase();
+      const entry = unitEntries.find((u) => u.alias === rawUnit);
+      const numeric = parseNumericToken(rawNum, config.decimals);
+      if (entry && !Number.isNaN(numeric)) {
+        matchedAny = true;
+        totalBase += Math.round(numeric * entry.rate * subScale);
+      }
+    }
+
+    if (matchedAny) {
+      return totalBase;
+    }
+  }
+
+  // Fallback: bare number ("25" or "25.50") uses the primary denomination when custom single-coin or plain numeric cost
+  if (/^\d+(?:[.,]\d{1,2})?$/.test(trimmed)) {
+    const numeric = parseNumericToken(trimmed, config.decimals);
+    if (!Number.isNaN(numeric) && config.denominations.length === 1) {
+      return Math.round(numeric * config.denominations[0].rate * subScale);
+    }
+  }
+
+  return 0;
 };
 
 /**
- * Converts a wallet object { gp, sp, cp } to total Copper value.
+ * Converts a wallet object ({ gp, sp, cp }) to integer base sub-units.
  */
-export const walletToCp = (wallet) => {
+export const walletToCp = (wallet, rawConfig) => {
   if (!wallet) return 0;
-  return (
-    (wallet.gp || 0) * RATES.gp +
-    (wallet.sp || 0) * RATES.sp +
-    (wallet.cp || 0) * RATES.cp
-  );
+  const config = normalizeCurrencyConfig(rawConfig);
+  const subScale = config.decimals ? 100 : 1;
+
+  return config.denominations.reduce((sum, denom) => {
+    const amount = Number(wallet[denom.key]) || 0;
+    return sum + Math.round(amount * denom.rate * subScale);
+  }, 0);
 };
 
 /**
- * Deducts a CP cost from a wallet, prioritizing lower denominations (CP -> SP -> GP).
- * This mimics "making change" automatically.
- * @param {object} wallet - Current wallet { gp, sp, cp }
- * @param {number} costInCp - Amount to subtract in CP
- * @returns {object|null} New wallet object, or NULL if insufficient funds.
+ * Deducts a base-unit cost from a wallet, making change across active denominations.
+ * Returns a new wallet object ({ gp, sp, cp }) or null if insufficient funds.
  */
-export const deductCurrency = (wallet, costInCp) => {
-  let currentTotal = walletToCp(wallet);
-  
-  if (currentTotal < costInCp) return null; // Insufficient funds
+export const deductCurrency = (wallet, costInBaseUnits, rawConfig) => {
+  const config = normalizeCurrencyConfig(rawConfig);
+  const currentTotal = walletToCp(wallet, config);
 
-  let remainingTotal = currentTotal - costInCp;
+  if (currentTotal < costInBaseUnits) return null;
 
-  // Convert back to largest denominations possible
-  const newGp = Math.floor(remainingTotal / RATES.gp);
-  remainingTotal %= RATES.gp;
+  let remaining = currentTotal - costInBaseUnits;
+  const subScale = config.decimals ? 100 : 1;
 
-  const newSp = Math.floor(remainingTotal / RATES.sp);
-  remainingTotal %= RATES.sp;
+  // Sort active denominations from highest rate to lowest rate
+  const sortedDenoms = [...config.denominations].sort((a, b) => b.rate - a.rate);
+  const nextWallet = {
+    gp: Number(wallet?.gp) || 0,
+    sp: Number(wallet?.sp) || 0,
+    cp: Number(wallet?.cp) || 0,
+  };
 
-  const newCp = remainingTotal;
+  sortedDenoms.forEach((denom, idx) => {
+    const unitBase = denom.rate * subScale;
+    const isSmallest = idx === sortedDenoms.length - 1;
 
-  return { gp: newGp, sp: newSp, cp: newCp };
+    if (!isSmallest) {
+      const wholeCount = Math.floor(remaining / unitBase);
+      nextWallet[denom.key] = wholeCount;
+      remaining -= wholeCount * unitBase;
+    } else if (config.decimals) {
+      nextWallet[denom.key] = roundCurrencyValue(remaining / unitBase, true);
+      remaining = 0;
+    } else {
+      const count = Math.floor(remaining / unitBase);
+      nextWallet[denom.key] = count;
+      remaining -= count * unitBase;
+    }
+  });
+
+  // Zero out unused slots when campaign has fewer than 3 denominations
+  const activeKeys = new Set(config.denominations.map((d) => d.key));
+  ['gp', 'sp', 'cp'].forEach((key) => {
+    if (!activeKeys.has(key)) {
+      nextWallet[key] = 0;
+    }
+  });
+
+  return nextWallet;
 };

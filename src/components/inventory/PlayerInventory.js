@@ -4,6 +4,8 @@ import DraggableContainerCard from './DraggableContainerCard';
 import ItemTray from './ItemTray';
 import Wallet from './Wallet';
 import WeightCounter from './WeightCounter';
+import InventoryNotes from '../notes/InventoryNotes';
+import { normalizeCurrencyConfig } from '../../utils/currencyUtils';
 import './InventoryGrid.css';
 
 const MIN_ZOOM = 0.5;
@@ -14,7 +16,8 @@ const clampZoom = (value) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(va
 export default function PlayerInventory({
   playerId, inventoryData, campaign, playerProfiles = {}, user,
   setEditingSettings, cellSizes, gridRefs, onContextMenu, onToggleEquipped, isEquippedVisible,
-  isLootPile = false, onArrangeContainers, isArrangingContainers = false, isDragging = false
+  isLootPile = false, onArrangeContainers, isArrangingContainers = false, isDragging = false,
+  onUpdateNotes,
 }) {
   const viewportRef = useRef(null);
   const panRef = useRef(null);
@@ -308,6 +311,7 @@ export default function PlayerInventory({
 
   const isMyInventory = user.uid === inventoryData.ownerId;
   const characterName = inventoryData.characterName || playerProfiles[playerId]?.displayName || 'Unnamed character';
+  const currencyConfig = normalizeCurrencyConfig(campaign?.currencyConfig);
 
   return (
     <section className={`inventory-grid__player-inventory${isLootPile ? '' : ' inventory-grid__player-inventory--regular'}${!isLootPile && !isPlayerDM ? ' inventory-grid__player-inventory--character' : ''}`} aria-label={isLootPile ? undefined : isPlayerDM ? 'DM workspace' : `${characterName} inventory`}>
@@ -335,10 +339,18 @@ export default function PlayerInventory({
           </div>
           {!isPlayerDM && (
             <>
-              <div className="inventory-grid__player-details">
-                <div className="inventory-grid__player-stat" role="group" aria-label="Coin pouch" title="Coin pouch">
-                  <Wallet campaignId={campaign.id} inventoryId={playerId} currency={inventoryData.currency} canEdit={isMyInventory} />
-                </div>
+              <div className={`inventory-grid__player-details${!currencyConfig.enabled ? ' inventory-grid__player-details--single' : ''}`}>
+                {currencyConfig.enabled && (
+                  <div className="inventory-grid__player-stat" role="group" aria-label="Coin pouch" title="Coin pouch">
+                    <Wallet
+                      campaignId={campaign.id}
+                      inventoryId={playerId}
+                      currency={inventoryData.currency}
+                      currencyConfig={campaign?.currencyConfig}
+                      canEdit={isMyInventory}
+                    />
+                  </div>
+                )}
                 <div className="inventory-grid__player-stat inventory-grid__player-stat--weight" role="group" aria-label="Carried weight" title="Carried weight">
                   <ScaleIcon className="inventory-grid__player-action-icon" aria-hidden="true" />
                   <WeightCounter currentWeight={totalWeightLbs} maxWeight={inventoryData.totalMaxWeight || 0} unit={inventoryData.weightUnit || 'lbs'} />
@@ -374,6 +386,13 @@ export default function PlayerInventory({
                   </div>
                 </div>
               </div>
+              <InventoryNotes
+                notes={inventoryData.notes}
+                canEdit={Boolean(onUpdateNotes) && (isMyInventory || isViewerDM)}
+                isViewerDM={isViewerDM}
+                isDMWorkspace={false}
+                onUpdateNotes={onUpdateNotes}
+              />
             </>
           )}
         </div>
@@ -381,6 +400,15 @@ export default function PlayerInventory({
 
       {/* Main Content (Containers + Tray) */}
       <div className={isLootPile ? '' : 'inventory-grid__player-content'}>
+        {!isLootPile && isPlayerDM && (
+          <InventoryNotes
+            notes={inventoryData.notes}
+            canEdit={Boolean(onUpdateNotes) && isViewerDM}
+            isViewerDM={isViewerDM}
+            isDMWorkspace={true}
+            onUpdateNotes={onUpdateNotes}
+          />
+        )}
         <div className="inventory-grid__player-sections">
 
           {/* Grids (Used by players) */}

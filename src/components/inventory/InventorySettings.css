@@ -26,7 +26,7 @@
 .inventory-settings__title {
   margin: 0;
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 2rem;
@@ -106,7 +106,7 @@
 .inventory-settings__confirmation-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.75rem; }
 .inventory-settings__button--danger { background: hsl(var(--color-destructive) / 0.15); color: hsl(var(--color-destructive)); }
 .inventory-settings__empty { color: hsl(var(--color-text-muted)); }
-.inventory-settings__count { margin-left: 0.5rem; color: hsl(var(--color-text-muted)); font-family: Lato, sans-serif; font-size: 0.875rem; }
+.inventory-settings__count { margin-left: 0.5rem; color: hsl(var(--color-text-muted)); font-family: var(--font-body); font-size: 0.875rem; }
 .inventory-settings__bags-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .inventory-settings__bags-heading .inventory-settings__add-container { display: flex; align-items: center; gap: 0.5rem; width: auto; min-height: 2.75rem; border: 1px solid hsl(var(--color-accent) / 0.25); }
 
@@ -212,7 +212,7 @@
 
 .inventory-settings__container-title {
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.75rem;

@@ -33,7 +33,7 @@
 }
 
 .player-inventory-grid__empty-label {
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.125rem;
   line-height: 1.75rem;
   font-style: italic;

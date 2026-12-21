@@ -24,7 +24,7 @@
   width: 100%;
   padding: 0 1rem;
   color: hsl(var(--color-text-muted));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 0.875rem;
   line-height: 1.25rem;
   font-style: italic;

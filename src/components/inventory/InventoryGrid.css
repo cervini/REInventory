@@ -138,6 +138,10 @@
   border-bottom: 1px solid hsl(var(--color-accent) / 0.15);
 }
 
+.inventory-grid__player-details--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .inventory-grid__player-stat {
   min-width: 0;
 }
@@ -196,7 +200,7 @@
   width: 100%;
   padding: 0.5rem;
   color: hsl(var(--color-text-base));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 0.875rem;
   font-weight: 700;
 }
@@ -215,7 +219,7 @@
   min-width: 0;
   flex: 1 1 12rem;
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.125rem;
   font-weight: 700;
   letter-spacing: 0;
@@ -283,7 +287,7 @@
 .inventory-grid__equipped-title,
 .inventory-grid__floor-title {
   color: hsl(var(--color-text-muted));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-weight: 700;
 }
 
@@ -302,7 +306,7 @@
 }
 
 .inventory-grid__tray--loot {
-  border-color: rgb(113 63 18 / 0.3);
+  border-color: hsl(var(--color-accent) / 0.25);
   background-color: rgb(0 0 0 / 0.2);
 }
 
@@ -562,7 +566,7 @@
 
 .inventory-grid__title {
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 1.5;
@@ -716,7 +720,7 @@
 
 .inventory-grid__loot-title {
   color: var(--inventory-section-accent);
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.125rem;
   letter-spacing: 0;
   line-height: 1.5;
@@ -800,13 +804,13 @@
 }
 
 .inventory-grid__shop {
-  --inventory-section-accent: #9fc9be;
-  border-color: #9fc9be55;
+  --inventory-section-accent: hsl(var(--color-shop-accent, 164 26% 71%));
+  border-color: hsl(var(--color-shop-accent, 164 26% 71%) / 0.35);
 }
 
 .inventory-grid__shop-title {
   color: var(--inventory-section-accent);
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.125rem;
   letter-spacing: 0;
   line-height: 1.5;

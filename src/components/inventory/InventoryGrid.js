@@ -14,12 +14,13 @@ import AddItem from '../items/AddItem';
 import ContextMenu from '../ui/ContextMenu';
 import ActionModal from '../ui/ActionModal';
 import SplitStack from './SplitStack';
+import ItemNoteModal from '../notes/ItemNoteModal';
 import Spinner from '../ui/Spinner';
 import InventorySettings from './InventorySettings';
 import AddFromCompendium from '../compendium/AddFromCompendium';
 import { useCampaignStore } from '../../stores/useCampaignStore';
-import CampaignLayout from '../campaign/CampaignLayout';
-import { parseCostToCp, deductCurrency } from '../../utils/currencyUtils';
+import CampaignSettings from '../campaign/CampaignSettings';
+import { parseCostToCp, deductCurrency, normalizeCurrencyConfig } from '../../utils/currencyUtils';
 import { buildExportFilename, buildInventoryExport, downloadJsonFile } from '../../utils/exportUtils';
 import { clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder } from '../../utils/inventoryActions';
 import './InventoryGrid.css';
@@ -47,6 +48,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
   const [showAddItem, setShowAddItem] = useState(false);
   const [contextMenu, setContextMenu] = useState({ visible: false, position: null, item: null, playerId: null, actions: [] });
   const [itemToEdit, setItemToEdit] = useState(null);
+  const [notingItem, setNotingItem] = useState(null);
   const [splittingItem, setSplittingItem] = useState(null);
   const [activeItem, setActiveItem] = useState(null);
   const [activeContainer, setActiveContainer] = useState(null);
@@ -54,7 +56,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
   const [cellSizes, setCellSizes] = useState({});
   const [showCompendium, setShowCompendium] = useState(false);
   const [showEquipped, setShowEquipped] = useState({});
-  const [showLayoutSettings, setShowLayoutSettings] = useState(false);
+  const [showCampaignSettings, setShowCampaignSettings] = useState(false);
   const [isLootExpanded, setIsLootExpanded] = useState(true);
   const [restoringDMInventory, setRestoringDMInventory] = useState(false);
   const [arrangingInventory, setArrangingInventory] = useState(null);
@@ -327,6 +329,14 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
       // DM gets full access. Players get access only to their own stuff.
       // We added a redundant check here just to be safe with the layout.
       if (isDM || user.uid === playerId) {
+        const hasVisibleNote = Boolean(
+          (item.note && String(item.note).trim()) ||
+          (isDM && item.dmNote && String(item.dmNote).trim())
+        );
+        availableActions.push({
+          label: hasVisibleNote ? 'Edit Note' : 'Add Note',
+          onClick: () => setNotingItem({ item, playerId, source, containerId }),
+        });
         availableActions.push({
           label: 'Edit Item',
           onClick: () => handleStartEdit(item, playerId, containerId),
@@ -529,6 +539,62 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
     } catch (error) {
       console.error("Failed to reveal magic properties:", error);
       toast.error("Failed to reveal magic properties.");
+    }
+  };
+
+  const handleSaveItemNote = async ({ note, dmNote }) => {
+    if (!notingItem || !campaignId) return false;
+    const { item, playerId, source, containerId } = notingItem;
+    const applyPatch = (target) => ({
+      ...target,
+      note,
+      ...(isDM && dmNote !== undefined ? { dmNote } : {}),
+    });
+
+    try {
+      if (source === 'equipped') {
+        const playerInv = inventories[playerId];
+        if (!playerInv?.equippedItems) return false;
+        const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
+        await updateDoc(playerInvRef, {
+          equippedItems: playerInv.equippedItems.map((i) => (i.id === item.id ? applyPatch(i) : i)),
+        });
+      } else if (containerId && containerId !== 'tray' && containerId !== 'equipped') {
+        const containerDocRef = doc(db, "campaigns", campaignId, "inventories", playerId, "containers", containerId);
+        const currentContainer = inventories[playerId]?.containers?.[containerId];
+        if (!currentContainer) return false;
+        const updatePayload = source === 'grid'
+          ? { gridItems: (currentContainer.gridItems || []).map((i) => (i.id === item.id ? applyPatch(i) : i)) }
+          : { trayItems: (currentContainer.trayItems || []).map((i) => (i.id === item.id ? applyPatch(i) : i)) };
+        await updateDoc(containerDocRef, updatePayload);
+      } else if (source === 'tray') {
+        const playerInv = inventories[playerId];
+        if (!playerInv?.trayItems) return false;
+        const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
+        await updateDoc(playerInvRef, {
+          trayItems: playerInv.trayItems.map((i) => (i.id === item.id ? applyPatch(i) : i)),
+        });
+      } else {
+        return false;
+      }
+      toast.success(note || (isDM && dmNote) ? `Note saved on ${item.name}.` : `Note cleared from ${item.name}.`);
+      return true;
+    } catch (error) {
+      console.error("Failed to save item note:", error);
+      toast.error("Could not save note.");
+      return false;
+    }
+  };
+
+  const handleUpdateInventoryNotes = async (playerId, nextNotes) => {
+    if (!campaignId || !playerId) return;
+    try {
+      const playerInvRef = doc(db, "campaigns", campaignId, "inventories", playerId);
+      await updateDoc(playerInvRef, { notes: nextNotes });
+    } catch (error) {
+      console.error("Failed to update notes:", error);
+      toast.error("Could not save note.");
+      throw error;
     }
   };
 
@@ -960,7 +1026,12 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
         return { allowed: true, newWallet: null };
       }
 
-      const fullCostInCp = parseCostToCp(item.cost);
+      const currencyConfig = normalizeCurrencyConfig(campaign?.currencyConfig);
+      if (!currencyConfig.enabled) {
+        return { allowed: true, newWallet: null };
+      }
+
+      const fullCostInCp = parseCostToCp(item.cost, currencyConfig);
       if (fullCostInCp <= 0) {
         return { allowed: true, newWallet: null };
       }
@@ -971,7 +1042,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
         : fullCostInCp;
 
       const playerWallet = targetInv.currency || { gp: 0, sp: 0, cp: 0 };
-      const newWallet = deductCurrency(playerWallet, chargedCp);
+      const newWallet = deductCurrency(playerWallet, chargedCp, currencyConfig);
       if (!newWallet) {
         toast.error(`You cannot afford this item! Cost: ${item.cost}`);
         return { allowed: false, newWallet: null };
@@ -1460,11 +1531,11 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
         />
       )}
 
-      {showLayoutSettings && (
-        <CampaignLayout
+      {showCampaignSettings && (
+        <CampaignSettings
           campaign={{ id: campaignId, ...campaign }}
           inventories={inventories}
-          onClose={() => setShowLayoutSettings(false)}
+          onClose={() => setShowCampaignSettings(false)}
         />
       )}
 
@@ -1478,6 +1549,15 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
         />
       )}
 
+      {notingItem && (
+        <ItemNoteModal
+          item={notingItem.item}
+          isDM={isDM}
+          onSave={handleSaveItemNote}
+          onClose={() => setNotingItem(null)}
+        />
+      )}
+
       {showAddItem && (
         <AddItem
           onAddItem={handleAddItem}
@@ -1487,6 +1567,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
           }}
           isDM={campaign?.dmId === user?.uid}
           itemToEdit={itemToEdit}
+          currencyConfig={campaign?.currencyConfig}
         />
       )}
 
@@ -1564,7 +1645,17 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
                   toast.success(isDM ? 'Campaign backup exported.' : 'Character backup exported.');
                 }}
               />
-              {isDM && <button type="button" onClick={() => setShowLayoutSettings(true)} className="inventory-grid__tool inventory-grid__tool--campaign" aria-label="Manage campaign" title="Manage campaign"><AdjustmentsHorizontalIcon className="inventory-grid__tool-icon" aria-hidden="true" /></button>}
+              {isDM && (
+                <button
+                  type="button"
+                  onClick={() => setShowCampaignSettings(true)}
+                  className="inventory-grid__tool inventory-grid__tool--campaign"
+                  aria-label="Campaign settings"
+                  title="Campaign settings"
+                >
+                  <AdjustmentsHorizontalIcon className="inventory-grid__tool-icon" aria-hidden="true" />
+                </button>
+              )}
             </div>
           </header>
           <div className="inventory-grid__sections">
@@ -1616,6 +1707,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
                 onArrangeContainers={containers => handleArrangeContainers(playerId, containers)}
                 isArrangingContainers={arrangingInventory !== null}
                 isDragging={Boolean(activeItem || activeContainer)}
+                onUpdateNotes={(nextNotes) => handleUpdateInventoryNotes(playerId, nextNotes)}
               />
             ))}
           </div>

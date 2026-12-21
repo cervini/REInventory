@@ -22,7 +22,7 @@
 .campaign-layout__title {
     margin-bottom: 1rem;
     color: hsl(var(--color-accent));
-    font-family: Cinzel, serif;
+    font-family: var(--font-heading);
     font-size: 1.5rem;
     font-weight: 700;
     line-height: 2rem;

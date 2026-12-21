@@ -2,17 +2,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .wallet__label {
   font-weight: 700;
+  font-size: 0.875rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .wallet__number {
   position: relative;
   display: flex;
   align-items: center;
-  width: 6rem;
+  width: 7rem;
+  flex-shrink: 0;
 }
 
 .wallet__input {
@@ -21,7 +26,7 @@
   border: 1px solid hsl(var(--color-surface) / 0.5);
   border-radius: 0.25rem;
   background-color: hsl(var(--color-background));
-  font-family: Lato, sans-serif;
+  font-family: var(--font-body);
   text-align: right;
 }
 
@@ -117,8 +122,9 @@
 }
 
 .wallet__dialog {
-  width: 16rem;
-  padding: 1rem;
+  width: 19rem;
+  max-width: calc(100vw - 2rem);
+  padding: 1.15rem;
   border: 1px solid hsl(var(--color-accent) / 0.2);
   border-radius: 0.5rem;
   background-color: hsl(var(--color-surface));
@@ -128,7 +134,7 @@
 .wallet__title {
   margin-bottom: 1rem;
   color: hsl(var(--color-accent));
-  font-family: Cinzel, serif;
+  font-family: var(--font-heading);
   font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.75rem;

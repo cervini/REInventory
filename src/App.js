@@ -4,6 +4,11 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { Tooltip } from 'react-tooltip';
 import { Toaster } from 'react-hot-toast';
 import { auth, db } from './firebase';
+import {
+  DEFAULT_CAMPAIGN_THEME,
+  applyCampaignThemeToDocument,
+  resolveCampaignThemeId,
+} from './utils/themeUtils';
 import './App.css';
 
 // Component imports
@@ -105,11 +110,25 @@ export default function App() {
   useEffect(() => {
     if (!user || !campaignId) return;
     return onSnapshot(doc(db, 'campaigns', campaignId), (snapshot) => {
-      setCampaignInfo({ id: campaignId, name: snapshot.exists() ? snapshot.data().name || 'Unnamed campaign' : 'Campaign unavailable' });
+      const data = snapshot.exists() ? snapshot.data() : null;
+      setCampaignInfo({
+        id: campaignId,
+        name: data?.name || (snapshot.exists() ? 'Unnamed campaign' : 'Campaign unavailable'),
+        theme: resolveCampaignThemeId(data?.theme),
+      });
     }, () => {
-      setCampaignInfo({ id: campaignId, name: 'Campaign' });
+      setCampaignInfo({ id: campaignId, name: 'Campaign', theme: DEFAULT_CAMPAIGN_THEME });
     });
   }, [user, campaignId]);
+
+  const activeCampaignTheme = user && campaignId && currentPage === 'main'
+    ? resolveCampaignThemeId(campaignInfo?.id === campaignId ? campaignInfo.theme : DEFAULT_CAMPAIGN_THEME)
+    : DEFAULT_CAMPAIGN_THEME;
+
+  useEffect(() => {
+    applyCampaignThemeToDocument(activeCampaignTheme);
+    return () => applyCampaignThemeToDocument(DEFAULT_CAMPAIGN_THEME);
+  }, [activeCampaignTheme]);
 
   const handleHome = () => {
     setCampaignId(null);

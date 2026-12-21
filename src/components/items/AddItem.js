@@ -3,12 +3,13 @@ import useDialog from '../../hooks/useDialog';
 import IconPicker from '../icons/IconPicker';
 import DynamicIcon from '../icons/DynamicIcon';
 import CollapsibleSection from '../ui/CollapsibleSection';
+import { getCostPlaceholder } from '../../utils/currencyUtils';
 import { PhotoIcon, XMarkIcon } from '@heroicons/react/24/solid';
 import './AddItem.css';
 
 const itemTypes = ['Weapon', 'Armor', 'Potion', 'Magic', 'Ammunition', 'Tool', 'Treasure', 'Gear', 'Other'];
 
-export default function AddItem({ onAddItem, onClose, itemToEdit, isDM }) {
+export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currencyConfig }) {
   
   const isEditMode = !!itemToEdit;
   const itemBeingEdited = isEditMode ? itemToEdit.item : null;
@@ -166,6 +167,7 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM }) {
       {/* IconPicker modal */}
       {showIconPicker && (
         <IconPicker
+          currentIcon={selectedIcon}
           onSelectIcon={(iconName) => {
             setSelectedIcon(iconName);
             setShowIconPicker(false);
@@ -215,7 +217,7 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM }) {
               {isDM && (
                 <div className="add-item__half">
                   <label htmlFor={`${formId}-cost`} className="add-item__label">Cost</label>
-                  <input id={`${formId}-cost`} type="text" placeholder="15 gp" value={cost} onChange={(e) => setCost(e.target.value)} className="add-item__field" />
+                  <input id={`${formId}-cost`} type="text" placeholder={getCostPlaceholder(currencyConfig)} value={cost} onChange={(e) => setCost(e.target.value)} className="add-item__field" />
                 </div>
               )}
               <div className={isDM ? 'add-item__half' : 'add-item__full'}>
