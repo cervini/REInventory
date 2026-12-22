@@ -13,7 +13,7 @@ export default function CookiePolicy({ onClose }) {
         <h1 className="policy-page__title">Cookie Policy</h1>
         <div className="policy-page__spacer"></div> 
       </div>
-      <p className="policy-page__date">Last updated: August 16, 2025</p>
+      <p className="policy-page__date">Last updated: December 22, 2026</p>
 
       <div className="policy-page__content">
         <p>This policy explains how REInventory ("we," "us," and "our") uses cookies and similar local storage technologies. By using our application, you consent to the use of these technologies as described below.</p>
@@ -26,10 +26,16 @@ export default function CookiePolicy({ onClose }) {
         <ul>
           <li><strong>Authentication:</strong> When you sign in, Google Firebase Authentication uses <strong>IndexedDB</strong> to create a secure session and keep you logged in. This is strictly necessary for the application to work.</li>
           <li><strong>Cookie Consent:</strong> To remember your choice about this policy, we use <strong>Local Storage</strong> to store a simple "true" value once you accept. This prevents us from showing you the banner on every visit.</li>
+          <li><strong>Announcements:</strong> Once you dismiss a "What's New" announcement, we store a simple "true" value in <strong>Local Storage</strong> so it is not shown to you again.</li>
+          <li><strong>Item Compendium Cache:</strong> We keep a copy of the global item compendium in <strong>Local Storage</strong> so it loads faster and requires fewer database requests.</li>
+          <li><strong>Custom Icons:</strong> We keep a cached copy of your uploaded custom icon pack and a short list of image URLs you recently used as item icons in <strong>Local Storage</strong>, so the icon picker opens quickly.</li>
         </ul>
 
+        <h2>Third-Party Content and Links</h2>
+        <p>The application loads typography from Google Fonts, which may involve your browser requesting font files from Google's servers. The "Support the project" link takes you to Ko-fi (ko-fi.com) only if you click it; we do not embed any Ko-fi scripts or widgets, and Ko-fi's own cookie and privacy policies apply once you visit their site.</p>
+
         <h2>How to Control Your Data</h2>
-        <p>You have full control over the data stored in your browser. You can clear your browser's site data at any time through your browser's settings. Please note that clearing this data will log you out of the application and will reset your cookie consent choice.</p>
+        <p>You have full control over the data stored in your browser. You can clear your browser's site data at any time through your browser's settings. Please note that clearing this data will log you out of the application, reset your cookie consent choice, and clear the cached compendium and icon data (which will be downloaded again when needed).</p>
       </div>
     </div>
   );

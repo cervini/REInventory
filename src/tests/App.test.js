@@ -138,6 +138,20 @@ test.each([
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 });
 
+test('profile menu includes the Ko-fi support link in the policies group and closes when clicked', () => {
+  renderProfileMenu();
+  userEvent.click(screen.getByRole('button', { name: /Account menu/ }));
+  const policiesGroup = screen.getByRole('group', { name: 'Policies' });
+  const supportItem = screen.getByRole('menuitem', { name: 'Support the project' });
+  expect(policiesGroup).toContainElement(supportItem);
+  expect(supportItem).toHaveAttribute('href', 'https://ko-fi.com/cervini');
+  expect(supportItem).toHaveAttribute('target', '_blank');
+  expect(supportItem).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(supportItem.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  userEvent.click(supportItem);
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+});
+
 test('signing out disables account actions and rejects duplicate requests', async () => {
   let finishSignOut;
   const onSignOut = jest.fn(() => new Promise(resolve => { finishSignOut = resolve; }));

@@ -135,6 +135,7 @@
   font-size: 0.875rem;
   line-height: 1.5;
   text-align: left;
+  text-decoration: none;
   transition: background-color 150ms;
 }
 

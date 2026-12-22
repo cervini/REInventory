@@ -7,9 +7,9 @@ import './WhatsNewModal.css';
 // 2. Set the 'expiryDate' for when the message should stop appearing.
 // 3. Update the 'title' and 'content'.
 export const whatsNewConfig = {
-  version: '2026-12-22-v4-1-0-sunsetting-over-all-the-realms',
+  version: '2026-12-22-v4-1-2-sunsetting-over-all-the-realms',
   expiryDate: '2027-03-31',
-  title: 'Version 4.1.0: Sunsetting Over All the Realms',
+  title: 'Version 4.1.2: Sunsetting Over All the Realms',
   content: (
     <div className="whats-new-modal__content">
       <p>This release expands REInventory beyond classic fantasy so your table can run any setting cleanly.</p>

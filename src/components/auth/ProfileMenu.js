@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowPathIcon, ArrowRightOnRectangleIcon, BookOpenIcon, ChevronDownIcon, DocumentTextIcon, ShieldCheckIcon, UserCircleIcon } from '@heroicons/react/24/outline';
+import { KofiIcon, SUPPORT_PROJECT_URL } from '../ui/BuyMeACoffeeButton';
 import './ProfileMenu.css';
 
 export default function ProfileMenu({ user, userProfile, onOpenProfile, onNavigate, onSignOut }) {
@@ -157,6 +158,23 @@ export default function ProfileMenu({ user, userProfile, onOpenProfile, onNaviga
               <button type="button" role="menuitem" tabIndex={-1} disabled={signingOut} className="profile-menu__item" onClick={() => handleAction(() => onNavigate('cookies'))}>
                 <DocumentTextIcon className="profile-menu__icon" aria-hidden="true" /><span>Cookie policy</span>
               </button>
+              {signingOut ? (
+                <button type="button" role="menuitem" tabIndex={-1} disabled className="profile-menu__item">
+                  <KofiIcon className="profile-menu__icon" /><span>Support the project</span>
+                </button>
+              ) : (
+                <a
+                  href={SUPPORT_PROJECT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className="profile-menu__item"
+                  onClick={() => setIsOpen(false)}
+                >
+                  <KofiIcon className="profile-menu__icon" /><span>Support the project</span>
+                </a>
+              )}
             </div>
             <div className="profile-menu__group" role="group" aria-label="Session">
               <button ref={signOutRef} type="button" role="menuitem" tabIndex={-1} disabled={signingOut} className="profile-menu__item profile-menu__item--sign-out" onClick={handleSignOut}>
