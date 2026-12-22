@@ -7,9 +7,9 @@ import './WhatsNewModal.css';
 // 2. Set the 'expiryDate' for when the message should stop appearing.
 // 3. Update the 'title' and 'content'.
 export const whatsNewConfig = {
-  version: '2026-12-22-v4-0-0-sunsetting-over-all-the-realms',
+  version: '2026-12-22-v4-1-0-sunsetting-over-all-the-realms',
   expiryDate: '2027-03-31',
-  title: 'Version 4.0.0: Sunsetting Over All the Realms',
+  title: 'Version 4.1.0: Sunsetting Over All the Realms',
   content: (
     <div className="whats-new-modal__content">
       <p>This release expands REInventory beyond classic fantasy so your table can run any setting cleanly.</p>
@@ -25,7 +25,7 @@ export const whatsNewConfig = {
       <hr className="whats-new-modal__divider" />
 
       <h2 className="whats-new-modal__heading">Unified Campaign Settings &amp; Custom Currencies</h2>
-      <p>All campaign-wide DM controls now live in one <strong>Campaign Settings</strong> dialog—including customizable <strong>1–3 coin systems</strong>, <strong>decimal currencies</strong> (like Eurodollars or Dollars) with full merchant support, default weight units, backpack sizes, and party layout.</p>
+      <p>All campaign-wide DM controls now live in one <strong>Campaign Settings</strong> dialog—including customizable <strong>1–3 coin systems</strong>, <strong>decimal currencies</strong> (like Eurodollars or Euros) with full merchant support, default weight units, backpack sizes, and party layout.</p>
 
       <hr className="whats-new-modal__divider" />
 

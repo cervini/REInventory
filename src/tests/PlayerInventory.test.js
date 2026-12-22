@@ -12,8 +12,8 @@ jest.mock('../components/inventory/DraggableContainerCard', () => ({ container }
   require('react').createElement('div', { 'data-testid': 'container-card' }, container.name));
 jest.mock('../components/inventory/ItemTray', () => ({ containerId, items, emptyMessage }) =>
   require('react').createElement('div', { 'data-testid': `tray-${containerId}`, 'data-empty-message': emptyMessage }, items.length));
-jest.mock('../components/inventory/Wallet', () => () =>
-  require('react').createElement('span', { 'data-testid': 'wallet' }));
+jest.mock('../components/inventory/Wallet', () => ({ canEdit }) =>
+  require('react').createElement('span', { 'data-testid': 'wallet', 'data-can-edit': String(Boolean(canEdit)) }));
 jest.mock('../components/inventory/WeightCounter', () => ({ currentWeight }) =>
   require('react').createElement('span', { 'data-testid': 'carried-weight' }, currentWeight));
 
@@ -279,4 +279,99 @@ test('supports zoom-in, zoom-out, pinch-to-zoom, and reset on the bag canvas', (
   userEvent.click(screen.getByRole('button', { name: 'Reset canvas view for Adventurer' }));
   expect(screen.getByText('100%')).toBeInTheDocument();
   expect(world).toHaveAttribute('data-zoom', '1');
+});
+
+test('gates DM character settings and wallet editing on campaign default and per-character override', () => {
+  const dmUser = { uid: 'dm' };
+  const baseCampaign = { id: 'campaign', dmId: 'dm' };
+
+  // 1. Default: DM cannot edit joined player's character settings or wallet
+  const { rerender } = render(
+    <PlayerInventory {...props} user={dmUser} campaign={baseCampaign} />
+  );
+  expect(screen.queryByRole('button', { name: 'Inventory settings for Adventurer' })).not.toBeInTheDocument();
+  expect(screen.getByTestId('wallet')).toHaveAttribute('data-can-edit', 'false');
+
+  // 2. Campaign default enabled: DM can edit joined player's character settings and wallet
+  rerender(
+    <PlayerInventory
+      {...props}
+      user={dmUser}
+      campaign={{ ...baseCampaign, allowDMEditCharacters: true }}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'Inventory settings for Adventurer' })).toBeInTheDocument();
+  expect(screen.getByTestId('wallet')).toHaveAttribute('data-can-edit', 'true');
+
+  // 3. Player explicitly opts out: overrides campaign default
+  rerender(
+    <PlayerInventory
+      {...props}
+      user={dmUser}
+      campaign={{ ...baseCampaign, allowDMEditCharacters: true }}
+      inventoryData={{ ...inventoryData, allowDMEdit: false }}
+    />
+  );
+  expect(screen.queryByRole('button', { name: 'Inventory settings for Adventurer' })).not.toBeInTheDocument();
+  expect(screen.getByTestId('wallet')).toHaveAttribute('data-can-edit', 'false');
+
+  // 4. Player explicitly opts in: overrides campaign default being off
+  rerender(
+    <PlayerInventory
+      {...props}
+      user={dmUser}
+      campaign={{ ...baseCampaign, allowDMEditCharacters: false }}
+      inventoryData={{ ...inventoryData, allowDMEdit: true }}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'Inventory settings for Adventurer' })).toBeInTheDocument();
+  expect(screen.getByTestId('wallet')).toHaveAttribute('data-can-edit', 'true');
+
+  // 5. DM-created NPC character (ownerId === dm): always editable by DM regardless of campaign flag
+  rerender(
+    <PlayerInventory
+      {...props}
+      playerId="npc-1"
+      user={dmUser}
+      campaign={{ ...baseCampaign, allowDMEditCharacters: false }}
+      inventoryData={{ ...inventoryData, ownerId: 'dm' }}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'Inventory settings for Adventurer' })).toBeInTheDocument();
+  expect(screen.getByTestId('wallet')).toHaveAttribute('data-can-edit', 'true');
+});
+
+test('toggles DM workspace notes from a button in the DM workspace header without an extra collapsed bar', () => {
+  const { container } = render(
+    <PlayerInventory
+      {...props}
+      playerId="dm"
+      user={{ uid: 'dm' }}
+      onUpdateNotes={jest.fn()}
+      inventoryData={{
+        ...inventoryData,
+        ownerId: 'dm',
+        notes: [{ id: 'n1', title: 'Session 1', text: 'Goblin ambush', dmOnly: true }],
+      }}
+    />
+  );
+
+  const header = container.querySelector('.inventory-grid__player-header');
+  const toggleBtn = screen.getByRole('button', { name: 'Show notes' });
+  expect(header).toContainElement(screen.getByRole('heading', { name: 'DM workspace' }));
+  expect(header).toContainElement(toggleBtn);
+  expect(toggleBtn).toHaveTextContent('1');
+
+  // Collapsed by default: no extra .inventory-notes--dm bar rendered below the header
+  expect(container.querySelector('.inventory-notes--dm')).not.toBeInTheDocument();
+
+  // Expand from header button
+  userEvent.click(toggleBtn);
+  expect(screen.getByRole('button', { name: 'Hide notes' })).toHaveAttribute('aria-expanded', 'true');
+  expect(container.querySelector('.inventory-notes--dm')).toBeInTheDocument();
+  expect(screen.getByText('Goblin ambush')).toBeInTheDocument();
+
+  // Collapse again
+  userEvent.click(screen.getByRole('button', { name: 'Hide notes' }));
+  expect(container.querySelector('.inventory-notes--dm')).not.toBeInTheDocument();
 });

@@ -22,7 +22,7 @@ import { useCampaignStore } from '../../stores/useCampaignStore';
 import CampaignSettings from '../campaign/CampaignSettings';
 import { parseCostToCp, deductCurrency, normalizeCurrencyConfig } from '../../utils/currencyUtils';
 import { buildExportFilename, buildInventoryExport, downloadJsonFile } from '../../utils/exportUtils';
-import { clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder } from '../../utils/inventoryActions';
+import { canEditCharacterSettings, clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder } from '../../utils/inventoryActions';
 import './InventoryGrid.css';
 
 export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCampaign }) {
@@ -237,6 +237,23 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
       createLootPile(campaignId);
     }
   }, [inventories, isLoading, lootEnabled, isDM, campaignId, createLootPile]);
+
+  useEffect(() => {
+    if (!editingSettings || editingSettings.isDMInventory) return;
+    const liveInventory = inventories?.[editingSettings.playerId];
+    if (
+      liveInventory &&
+      !canEditCharacterSettings({
+        user,
+        playerId: editingSettings.playerId,
+        inventoryData: liveInventory,
+        campaign,
+      })
+    ) {
+      setEditingSettings(null);
+      toast.error('You no longer have permission to edit this character.');
+    }
+  }, [editingSettings, inventories, user, campaign]);
 
   const handleContextMenu = (event, item, playerId, source, containerId) => {
     event.preventDefault();
@@ -1524,8 +1541,10 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
         <InventorySettings
           onClose={() => setEditingSettings(null)}
           campaignId={campaignId}
+          campaign={campaign}
+          viewerId={user?.uid}
           userId={editingSettings.playerId}
-          currentSettings={editingSettings.currentSettings}
+          currentSettings={inventories?.[editingSettings.playerId] || editingSettings.currentSettings}
           isDMInventory={editingSettings.isDMInventory}
           onLeaveCampaign={onLeaveCampaign}
         />

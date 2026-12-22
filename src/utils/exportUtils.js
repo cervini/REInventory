@@ -58,6 +58,9 @@ export function buildInventoryExport({ campaign, inventories = {}, isDM = false,
       ...(campaign?.theme ? { theme: campaign.theme } : {}),
       ...(campaign?.defaultWeightUnit ? { defaultWeightUnit: campaign.defaultWeightUnit } : {}),
       ...(campaign?.currencyConfig ? { currencyConfig: campaign.currencyConfig } : {}),
+      ...(typeof campaign?.allowDMEditCharacters === 'boolean'
+        ? { allowDMEditCharacters: campaign.allowDMEditCharacters }
+        : {}),
       ...(isDM && campaign?.defaultBackpackSize ? { defaultBackpackSize: campaign.defaultBackpackSize } : {}),
     },
     inventories: exportedInventories,

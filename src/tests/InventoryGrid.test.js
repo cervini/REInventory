@@ -285,3 +285,64 @@ test('moving an item between two bags writes only the two mutated containers, no
     { gridItems: [expect.objectContaining({ id: 'dagger-1' })] }
   );
 });
+
+test('closes open character settings dialog immediately if player revokes DM edit permission in real time', () => {
+  const baseStore = {
+    campaignData: {
+      id: 'camp-1',
+      dmId: 'dm-1',
+      allowDMEditCharacters: true,
+      players: ['dm-1', 'player-1'],
+      layout: { order: ['dm-1', 'player-1'], visible: { 'dm-1': true, 'player-1': true } },
+    },
+    isLoading: false,
+    setInventoriesOptimistic: jest.fn(),
+    fetchCampaign: jest.fn(),
+    clearCampaign: jest.fn(),
+    createLootPile: jest.fn(),
+    toggleLootPileVisibility: jest.fn(),
+    createMerchant: jest.fn(),
+    deleteMerchant: jest.fn(),
+  };
+
+  useCampaignStore.mockReturnValue({
+    ...baseStore,
+    inventories: {
+      'player-1': {
+        ownerId: 'player-1',
+        characterName: 'Hero',
+        trayItems: [],
+        containers: {},
+      },
+    },
+  });
+
+  const { rerender } = render(
+    <InventoryGrid campaignId="camp-1" user={{ uid: 'dm-1' }} userProfile={{ displayName: 'DM' }} />
+  );
+
+  userEvent.click(screen.getByRole('button', { name: 'Inventory settings for Hero' }));
+  expect(screen.getByRole('dialog', { name: 'Character Settings' })).toBeInTheDocument();
+  expect(screen.queryByLabelText('Allow DM to edit character')).not.toBeInTheDocument();
+
+  // Simulate live Firestore snapshot where player-1 sets allowDMEdit: false
+  useCampaignStore.mockReturnValue({
+    ...baseStore,
+    inventories: {
+      'player-1': {
+        ownerId: 'player-1',
+        characterName: 'Hero',
+        allowDMEdit: false,
+        trayItems: [],
+        containers: {},
+      },
+    },
+  });
+
+  rerender(
+    <InventoryGrid campaignId="camp-1" user={{ uid: 'dm-1' }} userProfile={{ displayName: 'DM' }} />
+  );
+
+  expect(screen.queryByRole('dialog', { name: 'Character Settings' })).not.toBeInTheDocument();
+  expect(toast.error).toHaveBeenCalledWith('You no longer have permission to edit this character.');
+});

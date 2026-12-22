@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to REInventory! We welcome contributions from the TTRPG community to help make inventory management better for everyone.
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -70,9 +70,9 @@ Use clear, descriptive commit messages:
 - `Update: what was updated`
 - `Remove: what was removed`
 
-## 📝 Types of Contributions
+## Types of Contributions
 
-### 🐛 Bug Reports
+### Bug Reports
 
 Found a bug? Please [open an issue](https://github.com/Cervini/REInventory/issues) with:
 - Clear description of the problem
@@ -81,7 +81,7 @@ Found a bug? Please [open an issue](https://github.com/Cervini/REInventory/issue
 - Browser and device information
 - Screenshots if applicable
 
-### 💡 Feature Requests
+### Feature Requests
 
 Have an idea? We'd love to hear it! Please [open an issue](https://github.com/Cervini/REInventory/issues) with:
 - Clear description of the feature
@@ -89,7 +89,7 @@ Have an idea? We'd love to hear it! Please [open an issue](https://github.com/Ce
 - How you envision it working
 - Any mockups or examples (optional)
 
-### 🔧 Code Contributions
+### Code Contributions
 
 Areas where we especially welcome help:
 - UI/UX improvements
@@ -99,7 +99,7 @@ Areas where we especially welcome help:
 - New features from the roadmap
 - Documentation improvements
 
-## 🔍 Code Review Process
+## Code Review Process
 
 1. **Submit a Pull Request** with:
    - Clear title and description
@@ -116,7 +116,7 @@ Areas where we especially welcome help:
    - Once approved, your PR will be merged
    - Your contribution will be acknowledged
 
-## 📋 Code Style Guidelines
+## Code Style Guidelines
 
 - **JavaScript**: Follow existing patterns in the codebase
 - **React**: Use functional components with hooks
@@ -124,7 +124,7 @@ Areas where we especially welcome help:
 - **Files**: Use descriptive names and organize logically
 - **Comments**: Add comments for complex logic or TTRPG-specific features
 
-## 🚫 What We Don't Accept
+## What We Don't Accept
 
 - Changes that break existing functionality
 - Features that don't align with TTRPG use cases
@@ -132,7 +132,7 @@ Areas where we especially welcome help:
 - Contributions that violate the MIT license
 - Spam or low-effort submissions
 
-## 🎯 Project Goals
+## Project Goals
 
 Keep these in mind when contributing:
 - **Simplicity**: Easy for TTRPG players to use
@@ -140,13 +140,13 @@ Keep these in mind when contributing:
 - **Collaborative**: Support shared gameplay experiences
 - **Accessible**: Work for different devices and abilities
 
-## 🆘 Need Help?
+## Need Help?
 
 - Check existing [issues](https://github.com/Cervini/REInventory/issues) and discussions
 - Open a new issue with the "question" label
 - Reach out to maintainers in your PR or issue
 
-## 📜 License
+## License
 
 By contributing, you agree that your contributions will be licensed under the MIT License.
 

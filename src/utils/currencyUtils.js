@@ -32,13 +32,13 @@ export const CURRENCY_PRESETS = [
     },
   },
   {
-    id: 'dollars',
-    label: 'Dollars ($)',
+    id: 'euros',
+    label: 'Euros (€)',
     config: {
       enabled: true,
       decimals: true,
       denominations: [
-        { key: 'gp', name: 'Dollars', symbol: '$', rate: 1, color: 'gold' },
+        { key: 'gp', name: 'Euros', symbol: '€', rate: 1, color: 'gold' },
       ],
     },
   },

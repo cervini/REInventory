@@ -311,6 +311,7 @@
 }
 
 .inventory-grid__player-content {
+  display: flow-root;
   min-width: 0;
   background-color: hsl(var(--color-background) / 0.5);
 }

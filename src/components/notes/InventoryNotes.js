@@ -25,9 +25,16 @@ export default function InventoryNotes({
   isViewerDM = false,
   isDMWorkspace = false,
   onUpdateNotes,
+  isExpanded: controlledExpanded,
+  onToggleExpanded,
+  hideToggle = false,
+  panelId: externalPanelId,
 }) {
   const sectionId = useId();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [internalExpanded, setInternalExpanded] = useState(false);
+  const isControlled = typeof controlledExpanded === 'boolean';
+  const isExpanded = isControlled ? controlledExpanded : internalExpanded;
+  const panelId = externalPanelId || `${sectionId}-panel`;
   const [editingId, setEditingId] = useState(null); // null | 'new' | note.id
   const [draftTitle, setDraftTitle] = useState('');
   const [draftText, setDraftText] = useState('');
@@ -112,27 +119,38 @@ export default function InventoryNotes({
     await persistVisibleChanges(remaining);
   };
 
+  const handleToggle = () => {
+    if (onToggleExpanded) onToggleExpanded();
+    if (!isControlled) setInternalExpanded((prev) => !prev);
+  };
+
+  if (hideToggle && !isExpanded) {
+    return null;
+  }
+
   return (
     <div className={`inventory-notes${isDMWorkspace ? ' inventory-notes--dm' : ''}`}>
-      <button
-        type="button"
-        onClick={() => setIsExpanded((prev) => !prev)}
-        className="inventory-notes__toggle"
-        aria-expanded={isExpanded}
-        aria-controls={`${sectionId}-panel`}
-        aria-label={isExpanded ? 'Hide notes' : 'Show notes'}
-        title={isExpanded ? 'Hide notes' : 'Show notes'}
-      >
-        <DocumentTextIcon className="inventory-notes__toggle-icon" aria-hidden="true" />
-        <span>Notes</span>
-        {visibleNotes.length > 0 && (
-          <span className="inventory-notes__count">{visibleNotes.length}</span>
-        )}
-        <ChevronDownIcon className="inventory-notes__chevron" aria-hidden="true" />
-      </button>
+      {!hideToggle && (
+        <button
+          type="button"
+          onClick={handleToggle}
+          className="inventory-notes__toggle"
+          aria-expanded={isExpanded}
+          aria-controls={panelId}
+          aria-label={isExpanded ? 'Hide notes' : 'Show notes'}
+          title={isExpanded ? 'Hide notes' : 'Show notes'}
+        >
+          <DocumentTextIcon className="inventory-notes__toggle-icon" aria-hidden="true" />
+          <span>Notes</span>
+          {visibleNotes.length > 0 && (
+            <span className="inventory-notes__count">{visibleNotes.length}</span>
+          )}
+          <ChevronDownIcon className="inventory-notes__chevron" aria-hidden="true" />
+        </button>
+      )}
 
       {isExpanded && (
-        <div id={`${sectionId}-panel`} className="inventory-notes__panel">
+        <div id={panelId} className="inventory-notes__panel">
           {canEdit && editingId === 'new' && (
             <form onSubmit={handleSaveNote} className="inventory-notes__editor">
               <input

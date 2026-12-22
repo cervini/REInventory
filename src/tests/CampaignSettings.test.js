@@ -138,9 +138,11 @@ test('configures single decimal currency (Eurodollars) and party layout in unifi
   userEvent.clear(screen.getByLabelText('Coin 1 symbol'));
   userEvent.type(screen.getByLabelText('Coin 1 symbol'), '€$');
 
-  // Switch to Party & Layout tab and toggle shared loot pile off
+  // Switch to Party & Layout tab and toggle shared loot pile off and DM character editing on
   userEvent.click(screen.getByRole('tab', { name: /Party & Layout/i }));
+  expect(screen.getByRole('checkbox', { name: /Allow DM to edit player characters/i })).not.toBeChecked();
   userEvent.click(screen.getByRole('checkbox', { name: /Shared loot pile/i }));
+  userEvent.click(screen.getByRole('checkbox', { name: /Allow DM to edit player characters/i }));
 
   userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -150,6 +152,7 @@ test('configures single decimal currency (Eurodollars) and party layout in unifi
       expect.objectContaining({
         name: 'Night City',
         'layout.lootEnabled': false,
+        allowDMEditCharacters: true,
         currencyConfig: {
           enabled: true,
           decimals: true,

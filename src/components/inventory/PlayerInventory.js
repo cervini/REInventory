@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUturnLeftIcon, ChevronDownIcon, Cog6ToothIcon, MagnifyingGlassMinusIcon, MagnifyingGlassPlusIcon, ScaleIcon, ShieldCheckIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ArrowUturnLeftIcon, ChevronDownIcon, Cog6ToothIcon, DocumentTextIcon, MagnifyingGlassMinusIcon, MagnifyingGlassPlusIcon, ScaleIcon, ShieldCheckIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
 import DraggableContainerCard from './DraggableContainerCard';
 import ItemTray from './ItemTray';
 import Wallet from './Wallet';
 import WeightCounter from './WeightCounter';
 import InventoryNotes from '../notes/InventoryNotes';
 import { normalizeCurrencyConfig } from '../../utils/currencyUtils';
+import { canEditCharacterSettings } from '../../utils/inventoryActions';
 import './InventoryGrid.css';
 
 const MIN_ZOOM = 0.5;
@@ -27,6 +28,8 @@ export default function PlayerInventory({
   const [camera, setCamera] = useState({ x: 0, y: 0, zoom: 1 });
   const [isPanning, setIsPanning] = useState(false);
   const [isSpacePanning, setIsSpacePanning] = useState(false);
+  const [isDMNotesExpanded, setIsDMNotesExpanded] = useState(false);
+  const dmNotesPanelId = useId();
 
   const zoomByStep = useCallback((delta) => {
     const viewport = viewportRef.current;
@@ -310,8 +313,12 @@ export default function PlayerInventory({
   if (!inventoryData) return null;
 
   const isMyInventory = user.uid === inventoryData.ownerId;
+  const canEditCharacter = canEditCharacterSettings({ user, playerId, inventoryData, campaign });
   const characterName = inventoryData.characterName || playerProfiles[playerId]?.displayName || 'Unnamed character';
   const currencyConfig = normalizeCurrencyConfig(campaign?.currencyConfig);
+  const dmVisibleNoteCount = isPlayerDM && Array.isArray(inventoryData.notes)
+    ? inventoryData.notes.filter((n) => n && (!n.dmOnly || isViewerDM)).length
+    : 0;
 
   return (
     <section className={`inventory-grid__player-inventory${isLootPile ? '' : ' inventory-grid__player-inventory--regular'}${!isLootPile && !isPlayerDM ? ' inventory-grid__player-inventory--character' : ''}`} aria-label={isLootPile ? undefined : isPlayerDM ? 'DM workspace' : `${characterName} inventory`}>
@@ -321,7 +328,25 @@ export default function PlayerInventory({
         <div className="inventory-grid__sidebar">
           <div className="inventory-grid__player-header">
             <h3 className="inventory-grid__player-name">{isPlayerDM ? 'DM workspace' : characterName}</h3>
-            {isMyInventory && !isPlayerDM && (
+            {isPlayerDM && (
+              <button
+                type="button"
+                onClick={() => setIsDMNotesExpanded((prev) => !prev)}
+                className="inventory-notes__toggle inventory-notes__toggle--header"
+                aria-expanded={isDMNotesExpanded}
+                aria-controls={dmNotesPanelId}
+                aria-label={isDMNotesExpanded ? 'Hide notes' : 'Show notes'}
+                title={isDMNotesExpanded ? 'Hide notes' : 'Show notes'}
+              >
+                <DocumentTextIcon className="inventory-notes__toggle-icon" aria-hidden="true" />
+                <span>Notes</span>
+                {dmVisibleNoteCount > 0 && (
+                  <span className="inventory-notes__count">{dmVisibleNoteCount}</span>
+                )}
+                <ChevronDownIcon className="inventory-notes__chevron" aria-hidden="true" />
+              </button>
+            )}
+            {canEditCharacter && (
               <button
                 type="button"
                 onClick={() => setEditingSettings({
@@ -347,7 +372,7 @@ export default function PlayerInventory({
                       inventoryId={playerId}
                       currency={inventoryData.currency}
                       currencyConfig={campaign?.currencyConfig}
-                      canEdit={isMyInventory}
+                      canEdit={canEditCharacter}
                     />
                   </div>
                 )}
@@ -407,6 +432,10 @@ export default function PlayerInventory({
             isViewerDM={isViewerDM}
             isDMWorkspace={true}
             onUpdateNotes={onUpdateNotes}
+            isExpanded={isDMNotesExpanded}
+            onToggleExpanded={() => setIsDMNotesExpanded((prev) => !prev)}
+            hideToggle={true}
+            panelId={dmNotesPanelId}
           />
         )}
         <div className="inventory-grid__player-sections">

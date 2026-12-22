@@ -124,7 +124,63 @@ test('DM settings omit irrelevant capacity, bag, and leave controls', () => {
   expect(screen.getByLabelText('Workspace name')).toHaveValue('Lyra');
   expect(screen.queryByLabelText('Maximum weight')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Add bag' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Allow DM to edit character')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Campaign membership' })).not.toBeInTheDocument();
+});
+
+test('players can opt in or out of DM character editing, while the DM cannot see or alter that option or leave on their behalf', async () => {
+  const onClose = jest.fn();
+  const { unmount } = render(
+    <InventorySettings
+      campaignId="preview"
+      campaign={{ id: 'preview', dmId: 'dm', allowDMEditCharacters: true }}
+      viewerId="player"
+      userId="player"
+      currentSettings={{ ...settings, ownerId: 'player' }}
+      onClose={onClose}
+    />
+  );
+
+  // Player sees effective campaign default (checked) and can opt out
+  const dmToggle = screen.getByLabelText('Allow DM to edit character');
+  expect(dmToggle).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Campaign membership' })).toBeInTheDocument();
+
+  userEvent.click(dmToggle);
+  expect(dmToggle).not.toBeChecked();
+  userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  const playerWrite = batch.update.mock.calls.find(([reference]) => reference.endsWith('/player'))[1];
+  expect(playerWrite.allowDMEdit).toBe(false);
+  unmount();
+
+  // Now render as DM editing a player who opted in: DM can edit name/bags/capacity,
+  // but cannot see/change "Allow DM to edit character" or "Campaign membership"
+  batch.update.mockClear();
+  const onDMClose = jest.fn();
+  render(
+    <InventorySettings
+      campaignId="preview"
+      campaign={{ id: 'preview', dmId: 'dm', allowDMEditCharacters: false }}
+      viewerId="dm"
+      userId="player"
+      currentSettings={{ ...settings, ownerId: 'player', allowDMEdit: true }}
+      onClose={onDMClose}
+    />
+  );
+
+  expect(screen.queryByLabelText('Allow DM to edit character')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Campaign membership' })).not.toBeInTheDocument();
+
+  userEvent.clear(screen.getByLabelText('Character name'));
+  userEvent.type(screen.getByLabelText('Character name'), 'Lyra the Brave');
+  userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(onDMClose).toHaveBeenCalledTimes(1));
+  const dmWrite = batch.update.mock.calls.find(([reference]) => reference.endsWith('/player'))[1];
+  expect(dmWrite.characterName).toBe('Lyra the Brave');
+  expect(dmWrite).not.toHaveProperty('allowDMEdit');
 });
 
 test('closing the icon picker with Escape keeps the item draft open', () => {

@@ -142,6 +142,9 @@ export default function CampaignSettings({
   const [playerOrder, setPlayerOrder] = useState(initialOrder);
   const [visiblePlayers, setVisiblePlayers] = useState(campaign.layout?.visible || {});
   const [lootEnabled, setLootEnabled] = useState(campaign.layout?.lootEnabled !== false);
+  const [allowDMEditCharacters, setAllowDMEditCharacters] = useState(
+    Boolean(campaign.allowDMEditCharacters)
+  );
   const [playerToRemove, setPlayerToRemove] = useState(null);
 
   const [loading, setLoading] = useState(false);
@@ -349,6 +352,10 @@ export default function CampaignSettings({
         updatePayload['layout.visible'] = Object.fromEntries(
           Object.entries(visiblePlayers).filter(([id]) => activePlayers.includes(id))
         );
+      }
+
+      if (hasPartyData || allowDMEditCharacters !== Boolean(campaign.allowDMEditCharacters)) {
+        updatePayload.allowDMEditCharacters = allowDMEditCharacters;
       }
 
       await updateDoc(campaignDocRef, updatePayload);
@@ -705,6 +712,25 @@ export default function CampaignSettings({
                   </div>
                   <span className="campaign-settings__loot-badge" aria-hidden="true">
                     {lootEnabled ? 'Enabled' : 'Disabled'}
+                  </span>
+                </label>
+
+                <label className="campaign-settings__loot-toggle">
+                  <input
+                    type="checkbox"
+                    checked={allowDMEditCharacters}
+                    onChange={(e) => setAllowDMEditCharacters(e.target.checked)}
+                    disabled={loading}
+                    className="campaign-settings__checkbox"
+                  />
+                  <div className="campaign-settings__loot-text">
+                    <span className="campaign-settings__loot-title">Allow DM to edit player characters</span>
+                    <span className="campaign-settings__hint" style={{ margin: 0 }}>
+                      Lets the DM edit character settings, bags, and coin pouches by default. Players can override this in their character settings.
+                    </span>
+                  </div>
+                  <span className="campaign-settings__loot-badge" aria-hidden="true">
+                    {allowDMEditCharacters ? 'Enabled' : 'Disabled'}
                   </span>
                 </label>
 

@@ -70,3 +70,32 @@ export function createCampaignBatchUpdater(db, campaignId) {
     },
   };
 }
+
+/**
+ * Resolves whether the campaign's DM is permitted to edit a player's character
+ * settings, bags, and coin pouch. Per-character `allowDMEdit` (true/false)
+ * overrides the campaign-level `allowDMEditCharacters` default (off by default).
+ */
+export function isDMEditAllowedForInventory(inventoryData, campaign) {
+  if (!inventoryData) return false;
+  if (typeof inventoryData.allowDMEdit === 'boolean') {
+    return inventoryData.allowDMEdit;
+  }
+  return Boolean(campaign?.allowDMEditCharacters);
+}
+
+/**
+ * Determines whether `user` can edit character settings and coin pouch for `playerId`.
+ * - The DM workspace itself never exposes character settings or a coin pouch.
+ * - An owner can always edit their own character (including DM-created NPC characters).
+ * - The DM can edit a joined player's character when `isDMEditAllowedForInventory` is true.
+ */
+export function canEditCharacterSettings({ user, playerId, inventoryData, campaign }) {
+  if (!user?.uid || !inventoryData) return false;
+  if (campaign?.dmId && campaign.dmId === playerId) return false;
+  if (user.uid === inventoryData.ownerId) return true;
+  if (campaign?.dmId && campaign.dmId === user.uid) {
+    return isDMEditAllowedForInventory(inventoryData, campaign);
+  }
+  return false;
+}

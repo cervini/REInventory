@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { db } from '../../firebase';
 import { doc, writeBatch, getDoc, getDocs, collection } from "firebase/firestore";
 import { calculateCarryingCapacity } from '../../utils/dndUtils';
+import { isDMEditAllowedForInventory } from '../../utils/inventoryActions';
 import CollapsibleSection from '../ui/CollapsibleSection';
 import useDialog from '../../hooks/useDialog';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
@@ -148,9 +149,28 @@ function SortableContainerItem({
   );
 }
 
-export default function InventorySettings({ onClose, campaignId, userId, currentSettings, isDMInventory, onLeaveCampaign }) {
+export default function InventorySettings({
+  onClose,
+  campaignId,
+  campaign = null,
+  viewerId = null,
+  userId,
+  currentSettings,
+  isDMInventory,
+  onLeaveCampaign,
+}) {
+  const effectiveViewerId = viewerId ?? userId;
+  const isViewerDM = Boolean(campaign?.dmId && effectiveViewerId === campaign.dmId);
+  const isOwnCharacter = currentSettings?.ownerId
+    ? effectiveViewerId === currentSettings.ownerId
+    : effectiveViewerId === userId;
+  const canToggleDMEdit = !isDMInventory && isOwnCharacter && !isViewerDM;
+  const canLeaveCampaign = !isDMInventory && isOwnCharacter && !isViewerDM && effectiveViewerId === userId;
+  const initialAllowDMEdit = isDMEditAllowedForInventory(currentSettings, campaign);
+
   const [characterName, setCharacterName] = useState(currentSettings.characterName || '');
   const [weightUnit, setWeightUnit] = useState(currentSettings.weightUnit || 'lbs');
+  const [allowDMEdit, setAllowDMEdit] = useState(initialAllowDMEdit);
   // State for containers now tracks edits, additions, and deletions, sorted by order
   const [containers, setContainers] = useState(() => {
     const list = Object.values(currentSettings.containers || {});
@@ -318,14 +338,22 @@ export default function InventorySettings({ onClose, campaignId, userId, current
     const batch = writeBatch(db);
     const inventoryDocRef = doc(db, 'campaigns', campaignId, 'inventories', userId);
 
-    batch.update(inventoryDocRef, { 
+    const inventoryUpdate = { 
       characterName: characterName.trim(),
       totalMaxWeight: finalMaxWeightLbs,
       weightUnit: weightUnit,
       strength: Number(strength),
       size: size,
       useCalculatedWeight: useCalculatedWeight,
-    });
+    };
+    if (
+      canToggleDMEdit &&
+      (typeof currentSettings.allowDMEdit === 'boolean' || allowDMEdit !== initialAllowDMEdit)
+    ) {
+      inventoryUpdate.allowDMEdit = allowDMEdit;
+    }
+
+    batch.update(inventoryDocRef, inventoryUpdate);
 
     if (!isDMInventory) {
         containers.forEach((container, index) => {
@@ -375,7 +403,7 @@ export default function InventorySettings({ onClose, campaignId, userId, current
    */
   const handleLeaveCampaign = async () => {
       if (requestInProgress.current || !confirmLeave) return;
-      if (isDMInventory) {
+      if (isDMInventory || !canLeaveCampaign) {
         toast.error("The DM cannot leave their own campaign.");
         return;
       }
@@ -524,8 +552,32 @@ export default function InventorySettings({ onClose, campaignId, userId, current
               </div>
             )}
           </section>}
-          {!isDMInventory && <CollapsibleSection title="Campaign membership" defaultOpen={false}>
-            {!isDMInventory && (
+          {canToggleDMEdit && (
+            <section className="inventory-settings__section" aria-labelledby={`${formId}-dm-access`}>
+              <h3 id={`${formId}-dm-access`} className="inventory-settings__container-title">DM permissions</h3>
+              <div className="inventory-settings__permission-toggle">
+                <input
+                  id={`${formId}-allow-dm-edit`}
+                  type="checkbox"
+                  checked={allowDMEdit}
+                  onChange={(e) => setAllowDMEdit(e.target.checked)}
+                  className="inventory-settings__checkbox"
+                />
+                <div className="inventory-settings__permission-text">
+                  <label
+                    htmlFor={`${formId}-allow-dm-edit`}
+                    className="inventory-settings__checkbox-label inventory-settings__checkbox-label--primary"
+                  >
+                    Allow DM to edit character
+                  </label>
+                  <p className="inventory-settings__permission-hint">
+                    Lets the DM edit your character name, carrying capacity, bags, and coin pouch.
+                  </p>
+                </div>
+              </div>
+            </section>
+          )}
+          {canLeaveCampaign && <CollapsibleSection title="Campaign membership" defaultOpen={false}>
                 <div className="inventory-settings__danger">
                   <p className="inventory-settings__danger-description">Leaving the campaign will permanently delete your character and their inventory for this campaign.</p>
                     {confirmLeave && <div role="alert" className="inventory-settings__confirmation"><p>Leave this campaign and permanently delete this character, all bags, and all items?</p><div className="inventory-settings__confirmation-actions"><button type="button" onClick={() => setConfirmLeave(false)} className="inventory-settings__button inventory-settings__button--cancel">Keep character</button><button type="button" onClick={handleLeaveCampaign} className="inventory-settings__button inventory-settings__button--danger">{pendingAction === 'leave' ? 'Leaving...' : 'Leave campaign'}</button></div></div>}
@@ -538,7 +590,6 @@ export default function InventorySettings({ onClose, campaignId, userId, current
                       Leave campaign
                     </button>}
                 </div>
-            )}
           </CollapsibleSection>}
           </fieldset>
           </div>

@@ -33,7 +33,7 @@ test('uses the shared support link on the authentication page', () => {
   render(<Auth />);
   const supportLink = screen.getByRole('link', { name: 'Support the project' });
   expect(supportLink).toHaveClass('buy-me-a-coffee-button');
-  expect(supportLink).toHaveAttribute('href', 'https://paypal.me/simonecervini');
+  expect(supportLink).toHaveAttribute('href', 'https://ko-fi.com/cervini');
   expect(supportLink).toHaveAttribute('target', '_blank');
   expect(supportLink).toHaveAttribute('rel', 'noopener noreferrer');
   expect(supportLink.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
