@@ -301,6 +301,26 @@ test('creates a campaign with a chosen theme preset and shows theme badges on th
   });
 });
 
+test('creates a campaign with Kilograms selected as the default weight unit', async () => {
+  const batch = { set: jest.fn(), update: jest.fn(), delete: jest.fn(), commit: jest.fn().mockResolvedValue() };
+  writeBatch.mockReturnValue(batch);
+  const onCampaignSelected = await renderCampaigns([]);
+
+  userEvent.type(screen.getByLabelText('Campaign name'), 'Metric Quest');
+  userEvent.selectOptions(screen.getByLabelText('Default weight unit'), 'kg');
+  userEvent.click(screen.getByRole('button', { name: 'Create campaign', exact: true }));
+
+  await waitFor(() => expect(onCampaignSelected).toHaveBeenCalledWith('ancient-dragon-keeper'));
+  expect(batch.set).toHaveBeenNthCalledWith(1, { path: 'campaigns/ancient-dragon-keeper' }, {
+    dmId: 'player',
+    name: 'Metric Quest',
+    theme: 'fantasy',
+    defaultWeightUnit: 'kg',
+    players: ['player'],
+    layout: { order: ['player'], visible: { player: true } },
+  });
+});
+
 test('creation locks duplicate requests and does not show a join progress label', async () => {
   let finishLookup;
   getDoc.mockImplementation(() => new Promise(resolve => { finishLookup = resolve; }));

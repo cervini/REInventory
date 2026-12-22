@@ -17,7 +17,7 @@ import './ItemTray.css';
  * @param {boolean} [props.disabled=false] - Whether the droppable area is disabled.
  * @returns {JSX.Element}
  */
-export default function ItemTray({ playerId, items, onContextMenu, isDM, containerId, isViewerDM, emptyMessage, source = 'tray', layout = 'horizontal', disabled = false }) {
+export default function ItemTray({ playerId, items, onContextMenu, isDM, containerId, isViewerDM, weightUnit = null, emptyMessage, source = 'tray', layout = 'horizontal', disabled = false }) {
 
     const { setNodeRef, isOver } = useDroppable({
       id: `${playerId}|${containerId}|${source}`,
@@ -43,6 +43,7 @@ export default function ItemTray({ playerId, items, onContextMenu, isDM, contain
               isDM={isDM}
               source={source}
               isViewerDM={isViewerDM}
+              weightUnit={weightUnit}
               cellSize={{ width: 80, height: 80 }}
               disabled={disabled}
             />

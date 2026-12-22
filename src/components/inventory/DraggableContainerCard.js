@@ -5,7 +5,7 @@ import PlayerInventoryGrid from './PlayerInventoryGrid';
 import { getGridKey } from '../../utils/gridUtils';
 import './InventoryGrid.css';
 
-export default function DraggableContainerCard({ container, playerId, isViewerDM, onContextMenu, cellSizes, gridRefs, isDraggable }) {
+export default function DraggableContainerCard({ container, playerId, isViewerDM, weightUnit = null, onContextMenu, cellSizes, gridRefs, isDraggable }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `${playerId}|${container.id}|container`,
     data: { type: 'container', playerId, container },
@@ -63,6 +63,7 @@ export default function DraggableContainerCard({ container, playerId, isViewerDM
           }}
           cellSize={cellSizes[gridKey]}
           isViewerDM={isViewerDM}
+          weightUnit={weightUnit}
         />
       </div>
     </div>

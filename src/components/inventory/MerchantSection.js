@@ -4,7 +4,7 @@ import PlayerInventory from './PlayerInventory';
 import './InventoryGrid.css';
 
 export default function MerchantSection({
-  merchants, isDM, onDeleteMerchant, campaign, user, cellSizes, gridRefs, onContextMenu
+  merchants, isDM, onDeleteMerchant, campaign, user, cellSizes, gridRefs, onContextMenu, viewerWeightUnit = null,
 }) {
   const sectionId = useId();
   return (
@@ -45,6 +45,7 @@ export default function MerchantSection({
             onToggleEquipped={() => { }}
             isEquippedVisible={false}
             isLootPile={true}
+            viewerWeightUnit={viewerWeightUnit}
           />
         </article>;
       })}

@@ -252,3 +252,59 @@ test('a handled save failure also keeps the item draft open', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
   expect(onClose).not.toHaveBeenCalled();
 });
+
+test('AddItem displays and normalizes item weights in the viewer weight unit without rounding untouched edits', async () => {
+  const onAddNew = jest.fn().mockResolvedValue(true);
+  const { unmount } = render(<AddItem onAddItem={onAddNew} onClose={jest.fn()} weightUnit="kg" />);
+
+  userEvent.type(screen.getByLabelText('Item name'), 'Iron Ingot');
+  userEvent.type(screen.getByLabelText('Weight (kg)'), '2');
+  userEvent.click(screen.getByRole('button', { name: 'Create Item' }));
+
+  await waitFor(() => expect(onAddNew).toHaveBeenCalledTimes(1));
+  expect(onAddNew).toHaveBeenCalledWith(expect.objectContaining({ name: 'Iron Ingot', weight: '2 kg' }));
+  unmount();
+
+  const onSaveEdit = jest.fn().mockResolvedValue(true);
+  render(
+    <AddItem
+      onAddItem={onSaveEdit}
+      onClose={jest.fn()}
+      weightUnit="kg"
+      itemToEdit={{ item: { id: 'sword-1', name: 'Longsword', type: 'Weapon', w: 1, h: 3, weight: '3 lbs' } }}
+    />
+  );
+
+  // Shows converted weight in kg, and preserves exact original "3 lbs" if untouched
+  expect(screen.getByLabelText('Weight (kg)')).toHaveValue('1.36 kg');
+  userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await waitFor(() => expect(onSaveEdit).toHaveBeenCalledTimes(1));
+  expect(onSaveEdit).toHaveBeenCalledWith(expect.objectContaining({ weight: '3 lbs' }));
+});
+
+test('InventorySettings inherits campaign default weight unit until customized by the character', async () => {
+  const onClose = jest.fn();
+  render(
+    <InventorySettings
+      campaignId="preview"
+      campaign={{ id: 'preview', dmId: 'dm', defaultWeightUnit: 'kg' }}
+      viewerId="player"
+      userId="player"
+      currentSettings={{ ...settings, ownerId: 'player', weightUnit: 'lbs' }}
+      onClose={onClose}
+    />
+  );
+
+  // Uncustomized character inherits campaign default 'kg'
+  expect(screen.getByLabelText('Weight unit')).toHaveValue('kg');
+  expect(screen.getByLabelText('Maximum weight').valueAsNumber).toBeCloseTo(36.28736, 4);
+
+  // Switching explicitly to lbs marks weightUnitCustomized: true
+  userEvent.selectOptions(screen.getByLabelText('Weight unit'), 'lbs');
+  expect(screen.getByLabelText('Maximum weight').valueAsNumber).toBeCloseTo(80, 4);
+  userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  const inventoryWrite = batch.update.mock.calls.find(([reference]) => reference.endsWith('/player'))[1];
+  expect(inventoryWrite).toEqual(expect.objectContaining({ weightUnit: 'lbs', weightUnitCustomized: true }));
+});

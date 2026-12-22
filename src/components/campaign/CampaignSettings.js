@@ -496,7 +496,7 @@ export default function CampaignSettings({
                   </div>
 
                   <div>
-                    <span className="campaign-settings__label">New Character Weight Unit</span>
+                    <span className="campaign-settings__label">Default Weight Unit</span>
                     <label htmlFor={`${formId}-weight-unit`} className="campaign-settings__label campaign-settings__label--small">Unit</label>
                     <select
                       id={`${formId}-weight-unit`}

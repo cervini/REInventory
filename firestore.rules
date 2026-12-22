@@ -217,6 +217,8 @@ service cloud.firestore {
           && (!('equippedItems' in request.resource.data) || (request.resource.data.equippedItems is list && request.resource.data.equippedItems.size() <= 100))
           && (!('notes' in request.resource.data) || (request.resource.data.notes is list && request.resource.data.notes.size() <= 25))
           && (!('allowDMEdit' in request.resource.data) || request.resource.data.allowDMEdit is bool)
+          && (!('weightUnit' in request.resource.data) || request.resource.data.weightUnit in ['lbs', 'kg'])
+          && (!('weightUnitCustomized' in request.resource.data) || request.resource.data.weightUnitCustomized is bool)
           && (!('characterName' in request.resource.data) || (request.resource.data.characterName is string && request.resource.data.characterName.size() <= 120));
       }
 
@@ -261,7 +263,7 @@ service cloud.firestore {
                 !changed.hasAny(['allowDMEdit'])
                 && (
                   canDMEditPlayerCharacter()
-                  || !changed.hasAny(['characterName', 'totalMaxWeight', 'weightUnit', 'strength', 'size', 'useCalculatedWeight'])
+                  || !changed.hasAny(['characterName', 'totalMaxWeight', 'weightUnit', 'weightUnitCustomized', 'strength', 'size', 'useCalculatedWeight'])
                 )
               )
             );

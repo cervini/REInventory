@@ -45,7 +45,7 @@ export function InventoryItemVisual({ item, isTextVisible, isViewerDM = false, s
  * Renders a single draggable and droppable inventory item.
  * Now supports a 'disabled' prop to prevent interaction when hidden.
  */
-export default function InventoryItem({ item, onContextMenu, playerId, source, cellSize, containerId, isViewerDM, disabled = false }) {
+export default function InventoryItem({ item, onContextMenu, playerId, source, cellSize, containerId, isViewerDM, weightUnit = null, disabled = false }) {
   
   const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
     id: item.id,
@@ -97,7 +97,7 @@ export default function InventoryItem({ item, onContextMenu, playerId, source, c
       className="inventory-item"
       // Only show tooltip if not disabled
       data-tooltip-id={disabled ? undefined : "item-tooltip"}
-      data-tooltip-html={disabled ? undefined : generateItemTooltip(item, isViewerDM)}
+      data-tooltip-html={disabled ? undefined : generateItemTooltip(item, isViewerDM, weightUnit)}
       {...longPressProps}
     >
       <InventoryItemVisual item={item} isTextVisible={isTextVisible} isViewerDM={isViewerDM} surfaceProps={{ ...listeners, ...attributes }} />

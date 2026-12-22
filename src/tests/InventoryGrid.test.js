@@ -346,3 +346,72 @@ test('closes open character settings dialog immediately if player revokes DM edi
   expect(screen.queryByRole('dialog', { name: 'Character Settings' })).not.toBeInTheDocument();
   expect(toast.error).toHaveBeenCalledWith('You no longer have permission to edit this character.');
 });
+
+test('reflects campaign default kg unit on every item for DM and default players, and lbs only for a player who switched to lbs', () => {
+  const sword = { id: 'sword-1', name: 'Longsword', type: 'Weapon', weight: '3 lbs', w: 1, h: 3 };
+  const kgCampaign = {
+    id: 'camp-kg',
+    dmId: 'dm-1',
+    defaultWeightUnit: 'kg',
+    players: ['dm-1', 'player-kg', 'player-lbs'],
+    layout: {
+      order: ['dm-1', 'player-kg', 'player-lbs'],
+      visible: { 'dm-1': true, 'player-kg': true, 'player-lbs': true },
+    },
+  };
+  const inventories = {
+    'dm-1': { ownerId: 'dm-1', characterName: 'DM', trayItems: [] },
+    'player-kg': {
+      ownerId: 'player-kg',
+      characterName: 'Aria',
+      totalMaxWeight: 100,
+      weightUnit: 'kg',
+      trayItems: [sword],
+      containers: {},
+    },
+    'player-lbs': {
+      ownerId: 'player-lbs',
+      characterName: 'Bram',
+      totalMaxWeight: 100,
+      weightUnit: 'lbs',
+      weightUnitCustomized: true,
+      trayItems: [{ ...sword, id: 'sword-2' }],
+      containers: {},
+    },
+  };
+
+  useCampaignStore.mockReturnValue({
+    campaignData: kgCampaign,
+    inventories,
+    isLoading: false,
+    setInventoriesOptimistic: jest.fn(),
+    fetchCampaign: jest.fn(),
+    clearCampaign: jest.fn(),
+    createLootPile: jest.fn(),
+    toggleLootPileVisibility: jest.fn(),
+    createMerchant: jest.fn(),
+    deleteMerchant: jest.fn(),
+  });
+
+  // 1. DM views campaign: every item tooltip (even inside Bram's lbs inventory!) is shown in kg
+  const { container, rerender } = render(
+    <InventoryGrid campaignId="camp-kg" user={{ uid: 'dm-1' }} userProfile={{ displayName: 'DM' }} />
+  );
+  const dmItemEls = [...container.querySelectorAll('.inventory-item')];
+  expect(dmItemEls).toHaveLength(2);
+  dmItemEls.forEach((el) => {
+    expect(el.getAttribute('data-tooltip-html')).toContain('1.36 kg');
+  });
+
+  // 2. Default player (Aria) views campaign: sees items in kg
+  rerender(
+    <InventoryGrid campaignId="camp-kg" user={{ uid: 'player-kg' }} userProfile={{ displayName: 'Aria' }} />
+  );
+  expect(container.querySelector('.inventory-item').getAttribute('data-tooltip-html')).toContain('1.36 kg');
+
+  // 3. Overridden player (Bram) views campaign: for them only, items are shown in lbs
+  rerender(
+    <InventoryGrid campaignId="camp-kg" user={{ uid: 'player-lbs' }} userProfile={{ displayName: 'Bram' }} />
+  );
+  expect(container.querySelector('.inventory-item').getAttribute('data-tooltip-html')).toContain('3 lbs');
+});

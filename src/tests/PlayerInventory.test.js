@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import PlayerInventory from '../components/inventory/PlayerInventory';
 import { InventoryItemVisual } from '../components/inventory/InventoryItem';
 import InventoryActions from '../components/inventory/InventoryActions';
+import { KG_TO_LBS } from '../utils/weightUtils';
+
+const ActualWeightCounter = jest.requireActual('../components/inventory/WeightCounter').default;
 
 jest.mock('../components/icons/DynamicIcon', () => ({
   __esModule: true,
@@ -374,4 +377,49 @@ test('toggles DM workspace notes from a button in the DM workspace header withou
   // Collapse again
   userEvent.click(screen.getByRole('button', { name: 'Hide notes' }));
   expect(container.querySelector('.inventory-notes--dm')).not.toBeInTheDocument();
+});
+
+test('counts a stack of ten 1kg arrows as exactly 10.0 kg carried weight without false over-encumbrance at 10.0 kg max', () => {
+  const tenKgInLbs = 10 * KG_TO_LBS;
+  const arrowStackInventory = {
+    ownerId: 'player',
+    characterName: 'Archer',
+    totalMaxWeight: tenKgInLbs,
+    containers: {
+      quiver: {
+        id: 'quiver',
+        name: 'Quiver',
+        order: 1,
+        trackWeight: true,
+        gridItems: [{ id: 'arrows-10', name: 'Arrows', weight: '1 kg', stackable: true, quantity: 10 }],
+      },
+    },
+    equippedItems: [],
+    trayItems: [],
+  };
+
+  render(
+    <PlayerInventory
+      {...props}
+      campaign={{ id: 'camp-kg', dmId: 'dm', defaultWeightUnit: 'kg' }}
+      inventoryData={arrowStackInventory}
+    />
+  );
+
+  const summedLbs = Number(screen.getByTestId('carried-weight').textContent);
+  expect(summedLbs).toBeCloseTo(tenKgInLbs, 6);
+
+  // Verify the real WeightCounter renders 10.0 / 10.0 kg and is NOT over-encumbered
+  const { container, rerender } = render(
+    <ActualWeightCounter currentWeight={summedLbs} maxWeight={tenKgInLbs} unit="kg" />
+  );
+  expect(container.querySelector('.weight-counter')).toHaveTextContent('10.0 / 10.0 kg');
+  expect(container.querySelector('.weight-counter__current--over')).not.toBeInTheDocument();
+
+  // Adding 1 more 1kg arrow (11 kg total) marks over-encumbered cleanly
+  rerender(
+    <ActualWeightCounter currentWeight={11 * KG_TO_LBS} maxWeight={tenKgInLbs} unit="kg" />
+  );
+  expect(container.querySelector('.weight-counter')).toHaveTextContent('11.0 / 10.0 kg');
+  expect(container.querySelector('.weight-counter__current--over')).toBeInTheDocument();
 });

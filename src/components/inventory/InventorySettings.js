@@ -5,6 +5,7 @@ import { db } from '../../firebase';
 import { doc, writeBatch, getDoc, getDocs, collection } from "firebase/firestore";
 import { calculateCarryingCapacity } from '../../utils/dndUtils';
 import { isDMEditAllowedForInventory } from '../../utils/inventoryActions';
+import { KG_TO_LBS, LBS_TO_KG, resolveCharacterWeightUnit } from '../../utils/weightUtils';
 import CollapsibleSection from '../ui/CollapsibleSection';
 import useDialog from '../../hooks/useDialog';
 import { DndContext, closestCenter, PointerSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
@@ -12,8 +13,6 @@ import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import './InventorySettings.css';
 
-const LBS_TO_KG = 0.453592;
-const KG_TO_LBS = 1 / LBS_TO_KG;
 const sizeOptions = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 
 function SortableContainerItem({ 
@@ -167,9 +166,11 @@ export default function InventorySettings({
   const canToggleDMEdit = !isDMInventory && isOwnCharacter && !isViewerDM;
   const canLeaveCampaign = !isDMInventory && isOwnCharacter && !isViewerDM && effectiveViewerId === userId;
   const initialAllowDMEdit = isDMEditAllowedForInventory(currentSettings, campaign);
+  const initialWeightUnit = resolveCharacterWeightUnit(currentSettings, campaign);
 
   const [characterName, setCharacterName] = useState(currentSettings.characterName || '');
-  const [weightUnit, setWeightUnit] = useState(currentSettings.weightUnit || 'lbs');
+  const [weightUnit, setWeightUnit] = useState(initialWeightUnit);
+  const [weightUnitTouched, setWeightUnitTouched] = useState(false);
   const [allowDMEdit, setAllowDMEdit] = useState(initialAllowDMEdit);
   // State for containers now tracks edits, additions, and deletions, sorted by order
   const [containers, setContainers] = useState(() => {
@@ -193,8 +194,11 @@ export default function InventorySettings({
   // States for the automatic weight
   const [size, setSize] = useState(currentSettings.size || 'Medium');
   const [useCalculatedWeight, setUseCalculatedWeight] = useState(currentSettings.useCalculatedWeight ?? false);
-  // State for the manual weight input field
-  const [manualMaxWeight, setManualMaxWeight] = useState(String((currentSettings.totalMaxWeight ?? 0) * (currentSettings.weightUnit === 'kg' ? LBS_TO_KG : 1)));
+  // State for the manual weight input field (rounded to 6 decimals to strip IEEE-754 round-trip noise like 9.999999999999998)
+  const cleanManualWeight = (value) => String(Math.round(value * 1e6) / 1e6);
+  const [manualMaxWeight, setManualMaxWeight] = useState(
+    cleanManualWeight((currentSettings.totalMaxWeight ?? 0) * (initialWeightUnit === 'kg' ? LBS_TO_KG : 1))
+  );
   const handleClose = () => {
     if (requestInProgress.current) return;
     if (pendingDelete) setPendingDelete(null);
@@ -203,8 +207,15 @@ export default function InventorySettings({
   };
   const dialogRef = useDialog({ onClose: handleClose, busy: loading });
   const changeWeightUnit = nextUnit => {
-    if (manualMaxWeight !== '') setManualMaxWeight(String(Number(manualMaxWeight) * (weightUnit === 'kg' ? KG_TO_LBS : 1) * (nextUnit === 'kg' ? LBS_TO_KG : 1)));
+    if (manualMaxWeight !== '') {
+      setManualMaxWeight(
+        cleanManualWeight(
+          Number(manualMaxWeight) * (weightUnit === 'kg' ? KG_TO_LBS : 1) * (nextUnit === 'kg' ? LBS_TO_KG : 1)
+        )
+      );
+    }
     setWeightUnit(nextUnit);
+    setWeightUnitTouched(true);
   };
 
   const sensors = useSensors(
@@ -346,6 +357,12 @@ export default function InventorySettings({
       size: size,
       useCalculatedWeight: useCalculatedWeight,
     };
+    if (
+      !isDMInventory &&
+      (Boolean(currentSettings.weightUnitCustomized) || weightUnitTouched || weightUnit !== initialWeightUnit)
+    ) {
+      inventoryUpdate.weightUnitCustomized = true;
+    }
     if (
       canToggleDMEdit &&
       (typeof currentSettings.allowDMEdit === 'boolean' || allowDMEdit !== initialAllowDMEdit)

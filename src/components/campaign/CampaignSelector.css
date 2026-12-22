@@ -315,6 +315,11 @@
   box-shadow: 0 0 0 2px hsl(var(--color-accent));
 }
 
+.campaign-selector__unit-field,
+.campaign-selector__theme-field {
+  margin-top: 0.9rem;
+}
+
 .campaign-selector__form-button {
   display: flex;
   align-items: center;

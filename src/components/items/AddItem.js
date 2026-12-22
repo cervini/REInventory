@@ -4,15 +4,19 @@ import IconPicker from '../icons/IconPicker';
 import DynamicIcon from '../icons/DynamicIcon';
 import CollapsibleSection from '../ui/CollapsibleSection';
 import { getCostPlaceholder } from '../../utils/currencyUtils';
+import { formatItemWeight, normalizeEnteredItemWeight } from '../../utils/weightUtils';
 import { PhotoIcon, XMarkIcon } from '@heroicons/react/24/solid';
 import './AddItem.css';
 
 const itemTypes = ['Weapon', 'Armor', 'Potion', 'Magic', 'Ammunition', 'Tool', 'Treasure', 'Gear', 'Other'];
 
-export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currencyConfig }) {
+export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currencyConfig, weightUnit = null }) {
   
   const isEditMode = !!itemToEdit;
   const itemBeingEdited = isEditMode ? itemToEdit.item : null;
+  const initialDisplayWeight = isEditMode
+    ? (weightUnit ? formatItemWeight(itemBeingEdited.weight ?? '', weightUnit) : (itemBeingEdited.weight ?? ''))
+    : '';
 
   // --- Form State ---
   const [name, setName] = useState(isEditMode ? itemBeingEdited.name : '');
@@ -23,7 +27,7 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currency
   const [maxStack, setMaxStack] = useState(isEditMode ? itemBeingEdited.maxStack ?? 20 : 20);
   const [quantity, setQuantity] = useState(isEditMode ? itemBeingEdited.quantity ?? 1 : 1);
   const [cost, setCost] =useState(isEditMode ? itemBeingEdited.cost ?? '' : '');
-  const [weight, setWeight] = useState(isEditMode ? itemBeingEdited.weight ?? '' : '');
+  const [weight, setWeight] = useState(initialDisplayWeight);
   const [description, setDescription] = useState(isEditMode ? itemBeingEdited.description ?? '' : '');
   const [rarity, setRarity] = useState(itemBeingEdited?.rarity || 'Common');
   const [magicProperties, setMagicProperties] = useState(isEditMode ? itemBeingEdited.magicProperties ?? '' : '');
@@ -105,6 +109,11 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currency
       return;
     }
     
+    const normalizedWeight =
+      isEditMode && weight === initialDisplayWeight
+        ? (itemBeingEdited.weight ?? '')
+        : normalizeEnteredItemWeight(weight, weightUnit || 'lbs');
+
     // Create the data object with all the fields
     const itemData = {
         name: name.trim(),
@@ -115,7 +124,7 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currency
         maxStack: stackable ? parseInt(maxStack, 10) : null,
         quantity: parseInt(quantity, 10),
         cost,
-        weight,
+        weight: normalizedWeight,
         description,
         rarity,
         magicProperties,
@@ -221,8 +230,8 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currency
                 </div>
               )}
               <div className={isDM ? 'add-item__half' : 'add-item__full'}>
-                <label htmlFor={`${formId}-weight`} className="add-item__label">Weight</label>
-                <input id={`${formId}-weight`} type="text" placeholder="3 lbs" value={weight} onChange={(e) => setWeight(e.target.value)} className="add-item__field" />
+                <label htmlFor={`${formId}-weight`} className="add-item__label">Weight{weightUnit ? ` (${weightUnit})` : ''}</label>
+                <input id={`${formId}-weight`} type="text" placeholder={weightUnit === 'kg' ? '1.5 kg' : '3 lbs'} value={weight} onChange={(e) => setWeight(e.target.value)} className="add-item__field" />
               </div>
             </fieldset>
 

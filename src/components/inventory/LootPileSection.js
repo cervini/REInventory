@@ -5,7 +5,7 @@ import './InventoryGrid.css';
 
 export default function LootPileSection({
   lootPileData, isDM, isExpanded, onUpdateName, onToggleVisibility, onToggleExpanded,
-  campaign, user, cellSizes, gridRefs, onContextMenu
+  campaign, user, cellSizes, gridRefs, onContextMenu, viewerWeightUnit = null,
 }) {
   const panelId = useId();
   const name = lootPileData.characterName || 'Party loot';
@@ -107,6 +107,7 @@ export default function LootPileSection({
           onToggleEquipped={() => { }}
           isEquippedVisible={false}
           isLootPile={true}
+          viewerWeightUnit={viewerWeightUnit}
         />}
       </div>
     </section>

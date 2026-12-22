@@ -17,7 +17,7 @@ import './PlayerInventoryGrid.css';
  * @param {object} props.cellSize - The calculated width and height of a single grid cell.
  * @returns {JSX.Element}
  */
-export default function PlayerInventoryGrid({ items, gridWidth, gridHeight, containerId, onContextMenu, playerId, setGridRef, cellSize, isViewerDM }) {
+export default function PlayerInventoryGrid({ items, gridWidth, gridHeight, containerId, onContextMenu, playerId, setGridRef, cellSize, isViewerDM, weightUnit = null }) {
   
   const { setNodeRef, isOver } = useDroppable({ id: `${playerId}|${containerId}|grid` });
 
@@ -66,6 +66,7 @@ export default function PlayerInventoryGrid({ items, gridWidth, gridHeight, cont
           source="grid"
           cellSize={cellSize}
           isViewerDM={isViewerDM}
+          weightUnit={weightUnit}
         />
       ))}
     </div>

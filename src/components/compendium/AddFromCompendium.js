@@ -5,7 +5,7 @@ import useDialog from '../../hooks/useDialog';
 import CompendiumBrowser from './CompendiumBrowser';
 import './AddFromCompendium.css';
 
-export default function AddFromCompendiumModal({ onClose, onAddItem, players = [], dmId, playerProfiles = {}, user, inventories = {} }) {
+export default function AddFromCompendiumModal({ onClose, onAddItem, players = [], dmId, playerProfiles = {}, user, inventories = {}, weightUnit = null }) {
     const { globalItems, customItems, isLoading, errors, retry } = useCompendium();
     const isDM = !!user?.uid && user.uid === dmId;
     const targetablePlayers = (isDM ? players : [user?.uid]).filter(playerId => playerId && inventories[playerId]);
@@ -69,7 +69,7 @@ export default function AddFromCompendiumModal({ onClose, onAddItem, players = [
                     <div className="add-from-compendium__content">
                         <fieldset className="add-from-compendium__fields" disabled={saving}>
                             <label className="add-from-compendium__collection" htmlFor={`${formId}-collection`}>Collection<select id={`${formId}-collection`} className="add-from-compendium__field" value={source} onChange={event => { setSource(event.target.value); setSelectedKey(null); setError(''); newItemId.current = null; }}><option value="all">All items</option><option value="custom">My custom items</option><option value="global">Global compendium</option></select></label>
-                            <CompendiumBrowser entries={entries} selectedKey={selectedKey} onSelect={handleSelect} isLoading={isLoading} errors={[errors.custom, errors.global]} onRetry={retry} disabled={saving} isViewerDM={isDM}>
+                            <CompendiumBrowser entries={entries} selectedKey={selectedKey} onSelect={handleSelect} isLoading={isLoading} errors={[errors.custom, errors.global]} onRetry={retry} disabled={saving} isViewerDM={isDM} weightUnit={weightUnit}>
                                 <div className="add-from-compendium__destination">
                                     <label htmlFor={`${formId}-quantity`}>Quantity<input id={`${formId}-quantity`} type="number" required min="1" step="1" value={quantity} onChange={event => setQuantity(event.target.value)} className="add-from-compendium__field" /></label>
                                     <label htmlFor={`${formId}-target`}>Add to inventory<select id={`${formId}-target`} required value={targetPlayerId} onChange={event => setTargetPlayerId(event.target.value)} disabled={!isDM} className="add-from-compendium__field">{!targetablePlayers.includes(targetPlayerId) && <option value="">Choose inventory</option>}{targetablePlayers.map(playerId => <option key={playerId} value={playerId}>{inventories[playerId]?.characterName || playerProfiles[playerId]?.displayName || playerId}</option>)}</select></label>

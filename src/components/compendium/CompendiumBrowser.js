@@ -3,11 +3,12 @@ import { ArrowPathIcon, BookOpenIcon, MagnifyingGlassIcon, XMarkIcon } from '@he
 import DynamicIcon from '../icons/DynamicIcon';
 import Spinner from '../ui/Spinner';
 import { getColorForItemType, itemTypeOptions } from '../../utils/itemUtils';
+import { formatItemWeight } from '../../utils/weightUtils';
 import './Compendium.css';
 
 const rarities = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact'];
 
-export default function CompendiumBrowser({ entries, selectedKey, onSelect, isLoading, errors = [], onRetry, disabled = false, isViewerDM = false, children }) {
+export default function CompendiumBrowser({ entries, selectedKey, onSelect, isLoading, errors = [], onRetry, disabled = false, isViewerDM = false, weightUnit = null, children }) {
   const fieldId = useId();
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
@@ -56,7 +57,7 @@ export default function CompendiumBrowser({ entries, selectedKey, onSelect, isLo
         {item && <section className="compendium-browser__details" aria-label="Item details">
           <div className="compendium-browser__detail-heading"><span className={`compendium-browser__icon ${getColorForItemType(item.type)}`}><DynamicIcon iconName={item.icon || 'book_black'} /></span><div><h2>{item.name || 'Unnamed item'}</h2><p>{item.type || 'Other'} · {item.rarity || 'Common'} · {selected.source}</p></div></div>
           <dl className="compendium-browser__facts">
-            <div><dt>Size</dt><dd>{item.w || 1}×{item.h || 1}</dd></div><div><dt>Weight</dt><dd>{item.weight || 'Not specified'}</dd></div>
+            <div><dt>Size</dt><dd>{item.w || 1}×{item.h || 1}</dd></div><div><dt>Weight</dt><dd>{(item.weight ? formatItemWeight(item.weight, weightUnit) : '') || 'Not specified'}</dd></div>
             <div><dt>Cost</dt><dd>{item.cost || 'Not specified'}</dd></div><div><dt>Attunement</dt><dd>{item.attunement || 'No'}</dd></div>
           </dl>
           {item.description && <p className="compendium-browser__description">{item.description}</p>}

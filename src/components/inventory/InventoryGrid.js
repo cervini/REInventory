@@ -23,6 +23,7 @@ import CampaignSettings from '../campaign/CampaignSettings';
 import { parseCostToCp, deductCurrency, normalizeCurrencyConfig } from '../../utils/currencyUtils';
 import { buildExportFilename, buildInventoryExport, downloadJsonFile } from '../../utils/exportUtils';
 import { canEditCharacterSettings, clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder } from '../../utils/inventoryActions';
+import { resolveViewerWeightUnit } from '../../utils/weightUtils';
 import './InventoryGrid.css';
 
 export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCampaign }) {
@@ -44,6 +45,10 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
 
   const isDM = campaign?.dmId === user?.uid;
   const lootEnabled = campaign?.layout?.lootEnabled !== false;
+  const viewerWeightUnit = useMemo(
+    () => resolveViewerWeightUnit({ user, inventories, campaign }),
+    [user, inventories, campaign]
+  );
 
   const [showAddItem, setShowAddItem] = useState(false);
   const [contextMenu, setContextMenu] = useState({ visible: false, position: null, item: null, playerId: null, actions: [] });
@@ -1534,6 +1539,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
           inventories={inventories}
           onAddItem={handleAddItem}
           user={user}
+          weightUnit={viewerWeightUnit}
         />
       )}
 
@@ -1587,6 +1593,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
           isDM={campaign?.dmId === user?.uid}
           itemToEdit={itemToEdit}
           currencyConfig={campaign?.currencyConfig}
+          weightUnit={viewerWeightUnit}
         />
       )}
 
@@ -1693,6 +1700,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
                 cellSizes={cellSizes}
                 gridRefs={gridRefs}
                 onContextMenu={handleContextMenu}
+                viewerWeightUnit={viewerWeightUnit}
               />
             )}
 
@@ -1707,6 +1715,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
                 cellSizes={cellSizes}
                 gridRefs={gridRefs}
                 onContextMenu={handleContextMenu}
+                viewerWeightUnit={viewerWeightUnit}
               />
             )}
 
@@ -1727,6 +1736,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
                 isArrangingContainers={arrangingInventory !== null}
                 isDragging={Boolean(activeItem || activeContainer)}
                 onUpdateNotes={(nextNotes) => handleUpdateInventoryNotes(playerId, nextNotes)}
+                viewerWeightUnit={viewerWeightUnit}
               />
             ))}
           </div>

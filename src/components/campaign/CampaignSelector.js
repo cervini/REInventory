@@ -24,6 +24,7 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
   const [reloadCount, setReloadCount] = useState(0);
   const [campaignName, setCampaignName] = useState('');
   const [campaignTheme, setCampaignTheme] = useState(DEFAULT_CAMPAIGN_THEME);
+  const [defaultWeightUnit, setDefaultWeightUnit] = useState('lbs');
   const [joinCode, setJoinCode] = useState(initialJoinCode || '');
   const [myCampaigns, setMyCampaigns] = useState([]);
   const [search, setSearch] = useState('');
@@ -159,6 +160,7 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
         dmId: currentUser.uid,
         name: campaignName.trim(),
         theme: resolveCampaignThemeId(campaignTheme),
+        ...(defaultWeightUnit === 'kg' ? { defaultWeightUnit: 'kg' } : {}),
         players: [currentUser.uid],
         layout: {
           order: [currentUser.uid],
@@ -444,6 +446,20 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
             <h3 className="campaign-selector__form-title" id="create-campaign-title">Create campaign</h3>
             <label className="campaign-selector__label" htmlFor="campaign-name">Campaign name</label>
             <input id="campaign-name" name="campaignName" type="text" placeholder="The Lost Kingdom" autoComplete="off" required readOnly={loading} value={campaignName} onChange={event => { setCampaignName(event.target.value); setCreateError(''); }} aria-describedby={createError ? 'create-campaign-error' : undefined} className="campaign-selector__input" />
+            <div className="campaign-selector__unit-field">
+              <label className="campaign-selector__label" htmlFor="campaign-weight-unit">Default weight unit</label>
+              <select
+                id="campaign-weight-unit"
+                name="defaultWeightUnit"
+                disabled={loading}
+                value={defaultWeightUnit}
+                onChange={event => setDefaultWeightUnit(event.target.value)}
+                className="campaign-selector__input"
+              >
+                <option value="lbs">Pounds (lbs)</option>
+                <option value="kg">Kilograms (kg)</option>
+              </select>
+            </div>
             <div className="campaign-selector__theme-field">
               <span className="campaign-selector__label" id="create-campaign-theme-label">Theme</span>
               <ThemePresetPicker

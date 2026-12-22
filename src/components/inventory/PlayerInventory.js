@@ -7,6 +7,7 @@ import WeightCounter from './WeightCounter';
 import InventoryNotes from '../notes/InventoryNotes';
 import { normalizeCurrencyConfig } from '../../utils/currencyUtils';
 import { canEditCharacterSettings } from '../../utils/inventoryActions';
+import { parseItemWeightToLbs, resolveCharacterWeightUnit } from '../../utils/weightUtils';
 import './InventoryGrid.css';
 
 const MIN_ZOOM = 0.5;
@@ -18,7 +19,7 @@ export default function PlayerInventory({
   playerId, inventoryData, campaign, playerProfiles = {}, user,
   setEditingSettings, cellSizes, gridRefs, onContextMenu, onToggleEquipped, isEquippedVisible,
   isLootPile = false, onArrangeContainers, isArrangingContainers = false, isDragging = false,
-  onUpdateNotes,
+  onUpdateNotes, viewerWeightUnit = null,
 }) {
   const viewportRef = useRef(null);
   const panRef = useRef(null);
@@ -74,8 +75,8 @@ export default function PlayerInventory({
     // Only items in containers and equipped items affect the character's weight.
     const allItems = [...containerGridItems, ...equippedItems];
     return allItems.reduce((total, item) => {
-      const weightValue = parseFloat(item.weight);
-      if (!isNaN(weightValue)) {
+      const weightValue = parseItemWeightToLbs(item.weight);
+      if (weightValue > 0) {
         return total + (weightValue * (item.quantity || 1));
       }
       return total;
@@ -316,6 +317,8 @@ export default function PlayerInventory({
   const canEditCharacter = canEditCharacterSettings({ user, playerId, inventoryData, campaign });
   const characterName = inventoryData.characterName || playerProfiles[playerId]?.displayName || 'Unnamed character';
   const currencyConfig = normalizeCurrencyConfig(campaign?.currencyConfig);
+  const characterWeightUnit = resolveCharacterWeightUnit(inventoryData, campaign);
+  const itemWeightUnit = viewerWeightUnit || characterWeightUnit;
   const dmVisibleNoteCount = isPlayerDM && Array.isArray(inventoryData.notes)
     ? inventoryData.notes.filter((n) => n && (!n.dmOnly || isViewerDM)).length
     : 0;
@@ -378,7 +381,7 @@ export default function PlayerInventory({
                 )}
                 <div className="inventory-grid__player-stat inventory-grid__player-stat--weight" role="group" aria-label="Carried weight" title="Carried weight">
                   <ScaleIcon className="inventory-grid__player-action-icon" aria-hidden="true" />
-                  <WeightCounter currentWeight={totalWeightLbs} maxWeight={inventoryData.totalMaxWeight || 0} unit={inventoryData.weightUnit || 'lbs'} />
+                  <WeightCounter currentWeight={totalWeightLbs} maxWeight={inventoryData.totalMaxWeight || 0} unit={characterWeightUnit} />
                 </div>
               </div>
               <div className="inventory-grid__player-equipment">
@@ -403,6 +406,7 @@ export default function PlayerInventory({
                       onContextMenu={onContextMenu}
                       playerId={playerId}
                       isViewerDM={isViewerDM}
+                      weightUnit={itemWeightUnit}
                       emptyMessage="No items equipped."
                       source="equipped"
                       layout="horizontal"
@@ -513,6 +517,7 @@ export default function PlayerInventory({
                       container={container}
                       playerId={playerId}
                       isViewerDM={isViewerDM}
+                      weightUnit={itemWeightUnit}
                       onContextMenu={onContextMenu}
                       cellSizes={cellSizes}
                       gridRefs={gridRefs}
@@ -538,6 +543,7 @@ export default function PlayerInventory({
                 onContextMenu={onContextMenu}
                 playerId={playerId}
                 isViewerDM={isViewerDM}
+                weightUnit={itemWeightUnit}
                 emptyMessage={isLootPile ? "Empty" : isPlayerDM ? "No managed items." : "There is nothing on the ground."}
               />
             </div>
