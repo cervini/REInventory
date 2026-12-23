@@ -688,4 +688,140 @@ describe('merchant click and hold-to-accelerate quick-buy', () => {
       }
     );
   });
+
+  test('blocks buying via click, hold, or drag when player lacks money, including thousands-comma and unrecognized prices and back-to-back spends', async () => {
+    const batch = makeBatch();
+    const plateArmor = { id: 'm-plate', name: 'Plate Armor', type: 'Armor', cost: '1,500 gp', w: 2, h: 3 };
+    const artifact = { id: 'm-legend', name: 'Crown', type: 'Treasure', cost: '10,000 gp', w: 1, h: 1 };
+    const priceless = { id: 'm-relic', name: 'Quest Relic', type: 'Magic', cost: 'Priceless', w: 1, h: 1 };
+    const daggerA = { id: 'm-dag-a', name: 'Dagger A', type: 'Weapon', cost: '1 gp', w: 1, h: 1 };
+    const daggerB = { id: 'm-dag-b', name: 'Dagger B', type: 'Weapon', cost: '1 gp', w: 1, h: 1 };
+
+    // 1. Player has 9 SP 9 CP (99 CP, 1 CP short of 1 GP) — cannot buy a 1 GP dagger, 1,500 GP armor, 10,000 GP crown, or Priceless relic
+    setupGrid({
+      inventories: {
+        'merchant-1': {
+          ownerId: 'merchant-1',
+          characterName: 'Armory',
+          isMerchant: true,
+          trayItems: [plateArmor, artifact, priceless, daggerA],
+        },
+        'player-1': {
+          ownerId: 'player-1',
+          characterName: 'Hero',
+          currency: { gp: 0, sp: 9, cp: 9 },
+          trayItems: [],
+          containers: {},
+        },
+      },
+    });
+
+    const shopSection = screen.getByRole('region', { name: 'Merchants' });
+
+    // Click 1 GP dagger when 1 CP short -> blocked, no pending badge, repeated click still warns
+    const daggerEl = within(shopSection).getByText('Dagger A');
+    fireEvent.pointerDown(daggerEl, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1 });
+    expect(screen.queryByTestId('pending-buy-m-dag-a')).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('cannot afford'));
+
+    toast.error.mockClear();
+    fireEvent.pointerDown(daggerEl, { button: 0, pointerId: 2 });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 2 });
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('cannot afford'));
+
+    // Hold on 10,000 GP item -> must NOT parse ",000 gp" as 0/free!
+    toast.error.mockClear();
+    const crownEl = within(shopSection).getByText('Crown');
+    fireEvent.pointerDown(crownEl, { button: 0, pointerId: 3, pointerType: 'mouse' });
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 3, pointerType: 'mouse' });
+    expect(screen.queryByTestId('pending-buy-m-legend')).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('10000 GP'));
+
+    // Dragging Priceless item -> blocked as unrecognized price, never free!
+    toast.error.mockClear();
+    await act(async () => {
+      await capturedDndHandlers.onDragEnd({
+        active: { data: { current: { item: priceless, ownerId: 'merchant-1', source: 'tray', containerId: 'tray' } } },
+        over: { id: 'player-1|tray|tray', data: { current: {} } },
+      });
+    });
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('unrecognized price'));
+
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(batch.commit).not.toHaveBeenCalled();
+
+    // 2. Player has 600 GP: dragging 1,500 GP Plate Armor must still be blocked (must not parse "1,500 gp" as "500 gp"!)
+    jest.clearAllMocks();
+    const batchPlate = makeBatch();
+    setupGrid({
+      inventories: {
+        'merchant-1': { ownerId: 'merchant-1', characterName: 'Armory', isMerchant: true, trayItems: [plateArmor] },
+        'player-1': { ownerId: 'player-1', characterName: 'Hero', currency: { gp: 600, sp: 0, cp: 0 }, trayItems: [], containers: {} },
+      },
+    });
+    await act(async () => {
+      await capturedDndHandlers.onDragEnd({
+        active: { data: { current: { item: plateArmor, ownerId: 'merchant-1', source: 'tray', containerId: 'tray' } } },
+        over: { id: 'player-1|tray|tray', data: { current: {} } },
+      });
+    });
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('1500 GP'));
+    expect(batchPlate.commit).not.toHaveBeenCalled();
+
+    // 3. Back-to-back double-spend check: player has exactly 1 GP, buys Dagger A (1 GP), then immediately tries to buy Dagger B (1 GP)
+    jest.clearAllMocks();
+    const batch2 = makeBatch();
+    setupGrid({
+      inventories: {
+        'merchant-1': {
+          ownerId: 'merchant-1',
+          characterName: 'Armory',
+          isMerchant: true,
+          trayItems: [daggerA, daggerB, plateArmor],
+        },
+        'player-1': {
+          ownerId: 'player-1',
+          characterName: 'Hero',
+          currency: { gp: 1, sp: 0, cp: 0 },
+          trayItems: [],
+          containers: {},
+        },
+      },
+    });
+
+    const shopSection2 = screen.getAllByRole('region', { name: 'Merchants' })[2];
+    const daggerA2 = within(shopSection2).getByText('Dagger A');
+    const daggerB2 = within(shopSection2).getByText('Dagger B');
+
+    // Buy Dagger A via click -> commits 1 GP, leaving 0 GP in optimistic live state
+    fireEvent.pointerDown(daggerA2, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1 });
+    await act(async () => {
+      jest.advanceTimersByTime(600);
+    });
+    expect(batch2.commit).toHaveBeenCalledTimes(1);
+
+    // Immediately try to click-buy AND drag-buy Dagger B with 0 GP remaining -> both strictly blocked!
+    toast.error.mockClear();
+    fireEvent.pointerDown(daggerB2, { button: 0, pointerId: 2 });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 2 });
+    expect(screen.queryByTestId('pending-buy-m-dag-b')).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('cannot afford'));
+
+    toast.error.mockClear();
+    await act(async () => {
+      await capturedDndHandlers.onDragEnd({
+        active: { data: { current: { item: daggerB, ownerId: 'merchant-1', source: 'tray', containerId: 'tray' } } },
+        over: { id: 'player-1|tray|tray', data: { current: {} } },
+      });
+    });
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('cannot afford'));
+    expect(batch2.commit).toHaveBeenCalledTimes(1);
+  });
 });

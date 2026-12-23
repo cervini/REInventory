@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { formatCpToCost, normalizeCurrencyConfig, parseCostToCp, walletToCp } from '../utils/currencyUtils';
+import {
+  formatCpToCost,
+  normalizeCurrencyConfig,
+  resolveItemUnitCost,
+  walletToCp,
+} from '../utils/currencyUtils';
 
 export const MERCHANT_HOLD_INITIAL_DELAY_MS = 280;
 export const MERCHANT_HOLD_BASE_INTERVAL_MS = 220;
@@ -123,7 +128,18 @@ export function useMerchantQuickBuy({
     }
 
     const currencyConfig = normalizeCurrencyConfig(liveCampaign?.currencyConfig);
-    const unitCostCp = currencyConfig.enabled ? parseCostToCp(liveItem.cost, currencyConfig) : 0;
+    const costResolution = resolveItemUnitCost(liveItem.cost, currencyConfig);
+
+    if (costResolution.status === 'unrecognized') {
+      const toastKey = `${merchantId}:${itemId}:unrecognized`;
+      if (capToastKeyRef.current !== toastKey) {
+        capToastKeyRef.current = toastKey;
+        toast.error(`Cannot buy ${liveItem.name}: unrecognized price "${liveItem.cost}".`);
+      }
+      return false;
+    }
+
+    const unitCostCp = costResolution.unitCostCp;
 
     if (unitCostCp > 0) {
       const availableCp = walletToCp(playerInv.currency, currencyConfig);
@@ -156,7 +172,7 @@ export function useMerchantQuickBuy({
     return true;
   }, [flushPendingBuy, updatePendingState]);
 
-  const notifyDragStarted = useCallback((draggedItemId) => {
+  const notifyDragStarted = useCallback(() => {
     if (isHoldBuyingRef.current) {
       return;
     }
@@ -166,7 +182,7 @@ export function useMerchantQuickBuy({
       activePressRef.current.cancelledByDrag = true;
       activePressRef.current = null;
     }
-    if (pendingBuyRef.current && (!draggedItemId || pendingBuyRef.current.itemId === draggedItemId)) {
+    if (pendingBuyRef.current) {
       clearCommitTimer();
       capToastKeyRef.current = null;
       updatePendingState(null);
@@ -205,11 +221,9 @@ export function useMerchantQuickBuy({
     let formattedPendingCost = '';
     if (pendingQuantity > 0) {
       const currencyConfig = normalizeCurrencyConfig(latestRef.current.campaign?.currencyConfig);
-      if (currencyConfig.enabled) {
-        const unitCp = parseCostToCp(item.cost, currencyConfig);
-        if (unitCp > 0) {
-          formattedPendingCost = formatCpToCost(unitCp * pendingQuantity, currencyConfig);
-        }
+      const { unitCostCp } = resolveItemUnitCost(item.cost, currencyConfig);
+      if (unitCostCp > 0) {
+        formattedPendingCost = formatCpToCost(unitCostCp * pendingQuantity, currencyConfig);
       }
     }
 
@@ -217,6 +231,7 @@ export function useMerchantQuickBuy({
       if ((event.button !== undefined && event.button !== 0) || event.isPrimary === false) return;
 
       suppressNextClickRef.current = false;
+      capToastKeyRef.current = null;
       clearHoldTimer();
       detachWindowListeners();
 
@@ -248,12 +263,7 @@ export function useMerchantQuickBuy({
         clearHoldTimer();
         detachWindowListeners();
 
-        const wasHoldBuying = isHoldBuyingRef.current;
-        if (wasHoldBuying) {
-          Promise.resolve().then(() => {
-            isHoldBuyingRef.current = false;
-          });
-        }
+        isHoldBuyingRef.current = false;
 
         if (shouldCountClick && !session.cancelledByDrag) {
           suppressNextClickRef.current = true;
@@ -353,6 +363,7 @@ export function useMerchantQuickBuy({
         return;
       }
       if (event.detail === 0 || !activePressRef.current) {
+        capToastKeyRef.current = null;
         const incremented = incrementPending(merchantId, itemId);
         if (incremented || pendingBuyRef.current?.quantity > 0) {
           scheduleCommit();

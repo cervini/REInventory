@@ -1,5 +1,5 @@
 import { generateItemTooltip, getColorForItemType, itemTypeOptions } from '../utils/itemUtils';
-import { formatCpToCost, formatItemStackCost, parseCostToCp } from '../utils/currencyUtils';
+import { formatCpToCost, formatItemStackCost, parseCostToCp, resolveItemUnitCost } from '../utils/currencyUtils';
 import {
   formatItemWeight,
   KG_TO_LBS,
@@ -109,4 +109,25 @@ test('scales item stack costs in currency helpers and tooltips across currency c
 
   const stackedPotions = { name: 'Potion', type: 'Potion', cost: '2 gp', stackable: true, quantity: 2 };
   expect(generateItemTooltip(stackedPotions, false, 'lbs')).toContain('4 GP (2 GP each)');
+});
+
+test('parses thousands-separated and platinum/electrum costs and distinguishes free vs unrecognized prices', () => {
+  expect(parseCostToCp('1,500 gp')).toBe(150000);
+  expect(parseCostToCp('10,000 gp')).toBe(1000000);
+  expect(parseCostToCp('1,500')).toBe(150000);
+  expect(parseCostToCp('10 pp')).toBe(10000);
+  expect(parseCostToCp('5 ep')).toBe(250);
+
+  expect(resolveItemUnitCost('')).toEqual({ status: 'free', unitCostCp: 0 });
+  expect(resolveItemUnitCost('0 gp')).toEqual({ status: 'free', unitCostCp: 0 });
+  expect(resolveItemUnitCost('Free')).toEqual({ status: 'free', unitCostCp: 0 });
+  expect(resolveItemUnitCost('10,000 gp')).toEqual({ status: 'priced', unitCostCp: 1000000 });
+  expect(resolveItemUnitCost('Priceless')).toEqual({ status: 'unrecognized', unitCostCp: 0 });
+
+  const capsConfig = {
+    enabled: true,
+    decimals: false,
+    denominations: [{ key: 'gp', name: 'Bottle Caps', symbol: 'caps', rate: 1, color: 'gold' }],
+  };
+  expect(resolveItemUnitCost('50 gp', capsConfig)).toEqual({ status: 'unrecognized', unitCostCp: 0 });
 });

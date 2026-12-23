@@ -182,20 +182,42 @@ export const parseCostToCp = (costStr, rawConfig) => {
 
   // Build lookup of unit aliases -> denomination (longest alias first)
   const unitEntries = [];
+  const existingAliases = new Set();
   config.denominations.forEach((denom) => {
     const sym = denom.symbol.trim().toLowerCase();
     const name = denom.name.trim().toLowerCase();
-    if (sym) unitEntries.push({ alias: sym, rate: denom.rate });
-    if (name && name !== sym) unitEntries.push({ alias: name, rate: denom.rate });
+    if (sym) {
+      unitEntries.push({ alias: sym, rate: denom.rate });
+      existingAliases.add(sym);
+    }
+    if (name && name !== sym) {
+      unitEntries.push({ alias: name, rate: denom.rate });
+      existingAliases.add(name);
+    }
   });
+
+  // Support standard D&D Platinum (pp = 10 gp) and Electrum (ep = 0.5 gp) when GP denomination is present
+  const gpDenom = config.denominations.find(
+    (d) => d.symbol.trim().toLowerCase() === 'gp' || d.name.trim().toLowerCase() === 'gold'
+  );
+  if (gpDenom) {
+    if (!existingAliases.has('pp')) unitEntries.push({ alias: 'pp', rate: gpDenom.rate * 10 });
+    if (!existingAliases.has('platinum')) unitEntries.push({ alias: 'platinum', rate: gpDenom.rate * 10 });
+    if (gpDenom.rate >= 2) {
+      if (!existingAliases.has('ep')) unitEntries.push({ alias: 'ep', rate: gpDenom.rate / 2 });
+      if (!existingAliases.has('electrum')) unitEntries.push({ alias: 'electrum', rate: gpDenom.rate / 2 });
+    }
+  }
+
   unitEntries.sort((a, b) => b.alias.length - a.alias.length);
+
+  const numberPattern = '(?:\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)';
 
   if (unitEntries.length > 0) {
     const aliasPattern = unitEntries.map((u) => escapeRegExp(u.alias)).join('|');
-    const numberPattern = '\\d+(?:[.,]\\d{1,2})?';
-    // Match either "<number> <unit>" or "<unit> <number>"
+    // Match either "<number> <unit>" or "<unit> <number>", ensuring we never match mid-number (e.g. after "10,")
     const combinedRegex = new RegExp(
-      `(${numberPattern})\\s*(${aliasPattern})(?![a-z])|(${aliasPattern})\\s*(${numberPattern})`,
+      `(?<![\\d.,])(${numberPattern})\\s*(${aliasPattern})(?![a-z])|(${aliasPattern})\\s*(${numberPattern})(?![\\d.,])`,
       'gi'
     );
 
@@ -218,8 +240,9 @@ export const parseCostToCp = (costStr, rawConfig) => {
     }
   }
 
-  // Fallback: bare number ("25" or "25.50") uses the primary denomination
-  if (/^\d+(?:[.,]\d{1,2})?$/.test(trimmed)) {
+  // Fallback: bare number ("25", "1,500", or "25.50") uses the primary denomination
+  const bareNumberRegex = new RegExp(`^${numberPattern}$`);
+  if (bareNumberRegex.test(trimmed)) {
     const numeric = parseNumericToken(trimmed, config.decimals);
     if (!Number.isNaN(numeric) && config.denominations.length >= 1) {
       return Math.round(numeric * config.denominations[0].rate * subScale);
@@ -228,6 +251,40 @@ export const parseCostToCp = (costStr, rawConfig) => {
 
   return 0;
 };
+
+/**
+ * Evaluates an item's unit cost against the campaign's currency configuration.
+ * Distinguishes genuinely free items (empty, "0", "0 gp", "Free", or currency disabled)
+ * from priced items (`unitCostCp > 0`) and unrecognized non-zero price strings (e.g. "Priceless"
+ * or a mismatched currency unit) so priced items can never be bought for 0 gold.
+ *
+ * @returns {{ status: 'free' | 'priced' | 'unrecognized', unitCostCp: number }}
+ */
+export function resolveItemUnitCost(costStr, rawConfig) {
+  const config = normalizeCurrencyConfig(rawConfig);
+  if (!config.enabled) {
+    return { status: 'free', unitCostCp: 0 };
+  }
+  if (costStr === null || costStr === undefined) {
+    return { status: 'free', unitCostCp: 0 };
+  }
+  const trimmed = String(costStr).trim();
+  if (!trimmed || /^(?:free|none|n\/a|-|—)$/i.test(trimmed)) {
+    return { status: 'free', unitCostCp: 0 };
+  }
+
+  const unitCostCp = parseCostToCp(trimmed, config);
+  if (unitCostCp > 0) {
+    return { status: 'priced', unitCostCp };
+  }
+
+  // Only treat 0 as free when the string explicitly represents zero (contains digit 0 and no non-zero digits 1-9)
+  if (/\d/.test(trimmed) && !/[1-9]/.test(trimmed)) {
+    return { status: 'free', unitCostCp: 0 };
+  }
+
+  return { status: 'unrecognized', unitCostCp: 0 };
+}
 
 /**
  * Formats an integer base-unit cost back into a human-readable currency string
@@ -326,7 +383,7 @@ export const walletToCp = (wallet, rawConfig) => {
   const subScale = config.decimals ? 100 : 1;
 
   return config.denominations.reduce((sum, denom) => {
-    const amount = Number(wallet[denom.key]) || 0;
+    const amount = Math.max(0, Number(wallet[denom.key]) || 0);
     return sum + Math.round(amount * denom.rate * subScale);
   }, 0);
 };
