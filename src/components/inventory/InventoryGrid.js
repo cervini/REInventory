@@ -20,10 +20,11 @@ import InventorySettings from './InventorySettings';
 import AddFromCompendium from '../compendium/AddFromCompendium';
 import { useCampaignStore } from '../../stores/useCampaignStore';
 import CampaignSettings from '../campaign/CampaignSettings';
-import { parseCostToCp, deductCurrency, normalizeCurrencyConfig } from '../../utils/currencyUtils';
+import { parseCostToCp, deductCurrency, normalizeCurrencyConfig, formatCpToCost } from '../../utils/currencyUtils';
 import { buildExportFilename, buildInventoryExport, downloadJsonFile } from '../../utils/exportUtils';
-import { canEditCharacterSettings, clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder } from '../../utils/inventoryActions';
+import { canEditCharacterSettings, clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder, placeItemsIntoInventory } from '../../utils/inventoryActions';
 import { resolveViewerWeightUnit } from '../../utils/weightUtils';
+import { useMerchantQuickBuy } from '../../hooks/useMerchantQuickBuy';
 import './InventoryGrid.css';
 
 export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCampaign }) {
@@ -72,6 +73,14 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
   const containerOverlayRef = useRef(null);
   const arrangingRef = useRef(false);
   const containerDimensionsRef = useRef({});
+  const liveInventoriesRef = useRef(inventories);
+  const ignoredHoldDragIdRef = useRef(null);
+  liveInventoriesRef.current = inventories;
+
+  const applyOptimisticInventories = (nextInventories) => {
+    liveInventoriesRef.current = nextInventories;
+    setInventoriesOptimistic(nextInventories);
+  };
 
   useEffect(() => {
     fetchCampaign(campaignId);
@@ -375,6 +384,11 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
     }
 
     // --- RENDER ---
+    if (availableActions.length === 0) {
+      setContextMenu((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+
     const position = {
       x: event.touches ? event.touches[0].clientX : event.clientX,
       y: event.touches ? event.touches[0].clientY : event.clientY,
@@ -447,6 +461,96 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
   };
 
   const createBatchUpdater = () => createCampaignBatchUpdater(db, campaignId);
+
+  const handleMerchantQuickBuyCommit = async (merchantId, itemId, requestedQty) => {
+    if (!user?.uid || isDM || !merchantId || !itemId || requestedQty <= 0) return;
+
+    const currentInventories = liveInventoriesRef.current || {};
+    const sourceMerchant = currentInventories[merchantId];
+    const buyerInventory = currentInventories[user.uid];
+    if (!sourceMerchant?.isMerchant || !buyerInventory) return;
+
+    const sourceItem = (sourceMerchant.trayItems || []).find((entry) => entry.id === itemId);
+    if (!sourceItem) return;
+
+    const availableStock = Math.max(1, Number(sourceItem.quantity) || 1);
+    const buyQty = Math.min(requestedQty, availableStock);
+    if (buyQty <= 0) return;
+
+    const currencyConfig = normalizeCurrencyConfig(campaign?.currencyConfig);
+    const unitCostInCp = currencyConfig.enabled ? parseCostToCp(sourceItem.cost, currencyConfig) : 0;
+    const chargedCp = unitCostInCp * buyQty;
+    const formattedCost = chargedCp > 0 ? formatCpToCost(chargedCp, currencyConfig) : '';
+
+    let newWallet = null;
+    if (chargedCp > 0) {
+      const playerWallet = buyerInventory.currency || { gp: 0, sp: 0, cp: 0 };
+      newWallet = deductCurrency(playerWallet, chargedCp, currencyConfig);
+      if (!newWallet) {
+        toast.error(`You cannot afford this item! Cost: ${formattedCost}`);
+        return;
+      }
+    }
+
+    const newInventories = clonePlayerInventories(currentInventories, merchantId, user.uid);
+    const merchantInv = newInventories[merchantId];
+    const playerInv = newInventories[user.uid];
+
+    const remainingStock = availableStock - buyQty;
+    if (remainingStock <= 0) {
+      merchantInv.trayItems = (merchantInv.trayItems || []).filter((entry) => entry.id !== itemId);
+    } else {
+      merchantInv.trayItems = (merchantInv.trayItems || []).map((entry) =>
+        entry.id === itemId ? { ...entry, quantity: remainingStock } : entry
+      );
+    }
+
+    const { mutatedContainerIds, trayMutated } = placeItemsIntoInventory(playerInv, sourceItem, buyQty);
+
+    const updater = createBatchUpdater();
+    updater.addInventoryUpdate(merchantId, { trayItems: merchantInv.trayItems });
+
+    const playerTopLevelFields = {};
+    if (newWallet) {
+      playerInv.currency = newWallet;
+      playerTopLevelFields.currency = newWallet;
+    }
+    if (trayMutated) {
+      playerTopLevelFields.trayItems = playerInv.trayItems;
+    }
+    if (Object.keys(playerTopLevelFields).length > 0) {
+      updater.addInventoryUpdate(user.uid, playerTopLevelFields);
+    }
+    mutatedContainerIds.forEach((containerId) => {
+      updater.addContainerUpdate(user.uid, containerId, {
+        gridItems: playerInv.containers[containerId].gridItems,
+      });
+    });
+
+    applyOptimisticInventories(newInventories);
+
+    try {
+      await updater.commit();
+      const qtyLabel = buyQty > 1 ? `${buyQty} ${sourceItem.name}` : sourceItem.name;
+      toast.success(formattedCost ? `Bought ${qtyLabel} for ${formattedCost}.` : `Took ${qtyLabel}.`);
+    } catch (error) {
+      toast.error('Failed to purchase item. Reverting changes.');
+      console.error('Firestore batch write failed:', error);
+      applyOptimisticInventories(currentInventories);
+    }
+  };
+
+  const {
+    isHoldBuyingRef,
+    notifyDragStarted,
+    getMerchantItemBuyProps,
+  } = useMerchantQuickBuy({
+    getLiveInventories: () => liveInventoriesRef.current,
+    campaign,
+    user,
+    isDM,
+    onCommitPurchase: handleMerchantQuickBuyCommit,
+  });
 
   const handleUnequipItem = async (item, playerId) => {
     if (!item || !playerId) return;
@@ -913,6 +1017,12 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
     window.dispatchEvent(new CustomEvent('reinventory:close-tooltip'));
     setContextMenu(prev => (prev.visible ? { ...prev, visible: false } : prev));
     const { active } = event;
+    if (isHoldBuyingRef.current) {
+      ignoredHoldDragIdRef.current = active.id;
+      return;
+    }
+    ignoredHoldDragIdRef.current = null;
+    notifyDragStarted(active.data.current?.item?.id);
     if (active.data.current?.type === 'container') {
       const container = active.data.current.container;
       const card = document.getElementById(`container-card-${active.data.current.playerId}-${container.id}`);
@@ -959,6 +1069,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
    * Resets the active item state when a drag operation is cancelled.
    */
   const handleDragCancel = () => {
+    ignoredHoldDragIdRef.current = null;
     setActiveItem(null);
     setActiveContainer(null);
   };
@@ -972,6 +1083,12 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
   const handleDragEnd = async (event) => {
     setActiveItem(null);
     const { active, over } = event;
+
+    if (isHoldBuyingRef.current || (ignoredHoldDragIdRef.current && ignoredHoldDragIdRef.current === active?.id)) {
+      ignoredHoldDragIdRef.current = null;
+      return;
+    }
+    ignoredHoldDragIdRef.current = null;
 
     if (active.data.current?.type === 'container') {
       const overlayRect = containerOverlayRef.current?.getBoundingClientRect();
@@ -1053,23 +1170,24 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
         return { allowed: true, newWallet: null };
       }
 
-      const fullCostInCp = parseCostToCp(item.cost, currencyConfig);
-      if (fullCostInCp <= 0) {
-        return { allowed: true, newWallet: null };
+      const unitCostInCp = parseCostToCp(item.cost, currencyConfig);
+      if (unitCostInCp <= 0) {
+        return { allowed: true, newWallet: null, formattedCost: '' };
       }
 
-      const totalQty = Number(item.quantity) || 1;
-      const chargedCp = transferredQty !== undefined && transferredQty < totalQty
-        ? Math.max(1, Math.round((fullCostInCp * transferredQty) / totalQty))
-        : fullCostInCp;
+      const purchaseQty = transferredQty !== undefined
+        ? Math.max(1, Number(transferredQty) || 1)
+        : Math.max(1, Number(item.quantity) || 1);
+      const chargedCp = unitCostInCp * purchaseQty;
+      const formattedCost = formatCpToCost(chargedCp, currencyConfig);
 
       const playerWallet = targetInv.currency || { gp: 0, sp: 0, cp: 0 };
       const newWallet = deductCurrency(playerWallet, chargedCp, currencyConfig);
       if (!newWallet) {
-        toast.error(`You cannot afford this item! Cost: ${item.cost}`);
-        return { allowed: false, newWallet: null };
+        toast.error(`You cannot afford this item! Cost: ${formattedCost}`);
+        return { allowed: false, newWallet: null, formattedCost };
       }
-      return { allowed: true, newWallet };
+      return { allowed: true, newWallet, formattedCost, purchaseQty };
     };
 
     const newInventories = clonePlayerInventories(inventories, startPlayerId, endPlayerId);
@@ -1166,7 +1284,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
       try {
         await updater.commit();
         toast.success(purchase.newWallet
-          ? `Bought & stacked ${amountToTransfer} ${item.name}.`
+          ? `Bought & stacked ${amountToTransfer} ${item.name} for ${purchase.formattedCost}.`
           : `Stacked ${amountToTransfer} ${item.name}.`);
       } catch (error) {
         toast.error("Failed to stack items. Reverting.");
@@ -1264,7 +1382,9 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
     try {
       await updater.commit();
       if (purchase.newWallet) {
-        toast.success(`Bought for ${item.cost}.`);
+        const boughtQty = purchase.purchaseQty || Number(item.quantity) || 1;
+        const label = boughtQty > 1 ? `${boughtQty} ${item.name}` : item.name;
+        toast.success(`Bought ${label} for ${purchase.formattedCost}.`);
       }
     } catch (error) {
       toast.error("Failed to move item. Reverting changes.");
@@ -1716,6 +1836,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
                 gridRefs={gridRefs}
                 onContextMenu={handleContextMenu}
                 viewerWeightUnit={viewerWeightUnit}
+                getMerchantItemBuyProps={getMerchantItemBuyProps}
               />
             )}
 

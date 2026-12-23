@@ -218,16 +218,104 @@ export const parseCostToCp = (costStr, rawConfig) => {
     }
   }
 
-  // Fallback: bare number ("25" or "25.50") uses the primary denomination when custom single-coin or plain numeric cost
+  // Fallback: bare number ("25" or "25.50") uses the primary denomination
   if (/^\d+(?:[.,]\d{1,2})?$/.test(trimmed)) {
     const numeric = parseNumericToken(trimmed, config.decimals);
-    if (!Number.isNaN(numeric) && config.denominations.length === 1) {
+    if (!Number.isNaN(numeric) && config.denominations.length >= 1) {
       return Math.round(numeric * config.denominations[0].rate * subScale);
     }
   }
 
   return 0;
 };
+
+/**
+ * Formats an integer base-unit cost back into a human-readable currency string
+ * using the campaign's active currency denominations (e.g. 250 -> "2 GP 5 SP", 1250 -> "12.50 eb").
+ */
+export const formatCpToCost = (costInBaseUnits, rawConfig) => {
+  const config = normalizeCurrencyConfig(rawConfig);
+  const sortedDenoms = [...config.denominations].sort((a, b) => b.rate - a.rate);
+  const smallestDenom = sortedDenoms[sortedDenoms.length - 1] || DEFAULT_CURRENCY_CONFIG.denominations[0];
+
+  if (!Number.isFinite(costInBaseUnits) || costInBaseUnits <= 0) {
+    return `0 ${smallestDenom.symbol}`;
+  }
+
+  const subScale = config.decimals ? 100 : 1;
+  let remaining = Math.round(costInBaseUnits);
+  const parts = [];
+
+  sortedDenoms.forEach((denom, idx) => {
+    const unitBase = denom.rate * subScale;
+    const isSmallest = idx === sortedDenoms.length - 1;
+
+    if (!isSmallest) {
+      const wholeCount = Math.floor(remaining / unitBase);
+      if (wholeCount > 0) {
+        parts.push(`${wholeCount} ${denom.symbol}`);
+        remaining -= wholeCount * unitBase;
+      }
+    } else if (config.decimals) {
+      const val = roundCurrencyValue(remaining / unitBase, true);
+      if (val > 0 || parts.length === 0) {
+        parts.push(`${formatCurrencyAmount(val, true)} ${denom.symbol}`);
+      }
+      remaining = 0;
+    } else {
+      const count = Math.floor(remaining / unitBase);
+      if (count > 0 || parts.length === 0) {
+        parts.push(`${count} ${denom.symbol}`);
+      }
+      remaining -= count * unitBase;
+    }
+  });
+
+  return parts.join(' ');
+};
+
+/**
+ * Formats an item's cost string, scaling total cost by `quantity` when `quantity > 1`
+ * (e.g. 2 potions at "50 gp" -> "100 GP (50 GP each)").
+ * Preserves freeform non-numeric cost strings (e.g. "Priceless") unchanged.
+ */
+export function formatItemStackCost(rawCost, quantity = 1, rawConfig = null) {
+  if (rawCost === null || rawCost === undefined || rawCost === '') return '';
+  const trimmed = String(rawCost).trim();
+  if (!trimmed) return '';
+
+  const qty = Number(quantity) || 1;
+  if (qty <= 1) {
+    return String(rawCost);
+  }
+
+  const config = normalizeCurrencyConfig(rawConfig);
+  if (config.enabled) {
+    const unitCp = parseCostToCp(trimmed, config);
+    if (unitCp > 0) {
+      const totalCp = unitCp * qty;
+      return `${formatCpToCost(totalCp, config)} (${formatCpToCost(unitCp, config)} each)`;
+    }
+  }
+
+  // Fallback for custom units or when campaign currency is disabled (e.g. "2 gems" -> "6 gems (2 gems each)")
+  const simpleMatch = trimmed.match(/^([^\d+-<>]*?)(\d+(?:[.,]\d{1,2})?)([^\d<>]*)$/);
+  if (simpleMatch) {
+    const [, prefix, numToken, suffix] = simpleMatch;
+    const hasDecimals = /[.,]\d/.test(numToken);
+    const unitNumeric = Number(numToken.replace(',', '.'));
+    if (Number.isFinite(unitNumeric) && unitNumeric > 0) {
+      const totalNumeric = Math.round(unitNumeric * qty * 100) / 100;
+      const formattedTotal =
+        hasDecimals && !Number.isInteger(totalNumeric)
+          ? totalNumeric.toFixed(2)
+          : String(totalNumeric);
+      return `${prefix}${formattedTotal}${suffix} (${trimmed} each)`;
+    }
+  }
+
+  return String(rawCost);
+}
 
 /**
  * Converts a wallet object ({ gp, sp, cp }) to integer base sub-units.

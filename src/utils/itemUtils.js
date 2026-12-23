@@ -1,4 +1,5 @@
 import { formatItemStackWeight } from './weightUtils';
+import { formatItemStackCost } from './currencyUtils';
 
 export const itemTypeOptions = [
   { type: 'Weapon', color: 'item-type--weapon' },
@@ -35,9 +36,10 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => (
  * @param {object} item - The item object.
  * @param {boolean} [isViewerDM=false] - Whether the person viewing the tooltip is the DM.
  * @param {('lbs'|'kg'|null)} [weightUnit=null] - Preferred display unit for item weight.
+ * @param {object|null} [currencyConfig=null] - Optional campaign currency configuration for stack cost scaling.
  * @returns {string} The HTML string for the tooltip.
  */
-export const generateItemTooltip = (item, isViewerDM = false, weightUnit = null) => {
+export const generateItemTooltip = (item, isViewerDM = false, weightUnit = null, currencyConfig = null) => {
   if (!item) return '';
 
   const rarityColor = {
@@ -63,7 +65,7 @@ export const generateItemTooltip = (item, isViewerDM = false, weightUnit = null)
   let details = [];
   if (item.type) details.push(escapeHtml(item.type));
   if (item.weight) details.push(escapeHtml(formatItemStackWeight(item.weight, item.quantity, weightUnit)));
-  if (item.cost) details.push(escapeHtml(item.cost));
+  if (item.cost) details.push(escapeHtml(formatItemStackCost(item.cost, item.quantity, currencyConfig)));
   if (details.length > 0) {
     tooltipHtml += `<p class="item-tooltip__details">${details.join(' | ')}</p>`;
   }

@@ -7,13 +7,17 @@ import DynamicIcon from '../icons/DynamicIcon';
 import { isColorIconValue } from '../../utils/customIconUtils';
 import './InventoryItem.css';
 
-export function InventoryItemVisual({ item, isTextVisible, isViewerDM = false, surfaceProps }) {
+export function InventoryItemVisual({ item, isTextVisible, isViewerDM = false, pendingBuyInfo = null, surfaceProps }) {
   const isColorIcon = isColorIconValue(item.icon);
   const hasPublicNote = Boolean(item.note && String(item.note).trim());
   const hasDmNote = Boolean(isViewerDM && item.dmNote && String(item.dmNote).trim());
   const showNoteBadge = hasPublicNote || hasDmNote;
+  const pendingQty = pendingBuyInfo?.pendingQuantity || 0;
   return (
-    <div {...surfaceProps} className={`${getColorForItemType(item.type)} inventory-item__surface`}>
+    <div
+      {...surfaceProps}
+      className={`${getColorForItemType(item.type)} inventory-item__surface${pendingQty > 0 ? ' inventory-item__surface--buying' : ''}`}
+    >
       <div className="inventory-item__content">
         {item.icon && (
           <div className={`inventory-item__icon${isColorIcon ? ' inventory-item__icon--color' : ''}`}>
@@ -22,6 +26,17 @@ export function InventoryItemVisual({ item, isTextVisible, isViewerDM = false, s
         )}
         {isTextVisible && <span className={`inventory-item__name${isColorIcon ? ' inventory-item__name--over-color' : ''}`}>{item.name}</span>}
       </div>
+      {pendingQty > 0 && (
+        <span className="inventory-item__buy-badge" role="status" aria-live="polite" data-testid={`pending-buy-${item.id}`}>
+          <span className="inventory-item__buy-qty">+{pendingQty}</span>
+          {pendingBuyInfo.formattedPendingCost && (
+            <>
+              {' '}
+              <span className="inventory-item__buy-cost">{pendingBuyInfo.formattedPendingCost}</span>
+            </>
+          )}
+        </span>
+      )}
       {showNoteBadge && (
         <span
           className={`inventory-item__note-badge${!hasPublicNote && hasDmNote ? ' inventory-item__note-badge--dm' : ''}`}
@@ -45,7 +60,19 @@ export function InventoryItemVisual({ item, isTextVisible, isViewerDM = false, s
  * Renders a single draggable and droppable inventory item.
  * Now supports a 'disabled' prop to prevent interaction when hidden.
  */
-export default function InventoryItem({ item, onContextMenu, playerId, source, cellSize, containerId, isViewerDM, weightUnit = null, disabled = false }) {
+export default function InventoryItem({
+  item,
+  onContextMenu,
+  playerId,
+  source,
+  cellSize,
+  containerId,
+  isViewerDM,
+  weightUnit = null,
+  currencyConfig = null,
+  quickBuy = null,
+  disabled = false,
+}) {
   
   const { attributes, listeners, setNodeRef: setDraggableNodeRef, transform, isDragging } = useDraggable({
     id: item.id,
@@ -65,6 +92,38 @@ export default function InventoryItem({ item, onContextMenu, playerId, source, c
     },
     500
   );
+
+  // When merchant quick-buy is active for a player, avoid hijacking rapid double-taps on touch
+  // while still supporting right-click (to cancel a pending buy or run context menu handler).
+  const itemInteractionProps = quickBuy
+    ? {
+        onContextMenu: (e) => {
+          e.preventDefault();
+          if (quickBuy.onCancelPending) {
+            quickBuy.onCancelPending();
+            return;
+          }
+          if (!disabled) onContextMenu(e, item, source);
+        },
+      }
+    : longPressProps;
+
+  const surfaceProps = {
+    ...listeners,
+    ...attributes,
+    ...(quickBuy
+      ? {
+          onPointerDown: (e) => {
+            listeners?.onPointerDown?.(e);
+            if (!disabled) quickBuy.onPointerDown?.(e);
+          },
+          onClick: (e) => {
+            listeners?.onClick?.(e);
+            if (!disabled) quickBuy.onClick?.(e);
+          },
+        }
+      : {}),
+  };
 
   const style = {
     gridColumn: source === 'grid' ? `${item.x + 1} / span ${item.w}` : undefined,
@@ -97,10 +156,16 @@ export default function InventoryItem({ item, onContextMenu, playerId, source, c
       className="inventory-item"
       // Only show tooltip if not disabled
       data-tooltip-id={disabled ? undefined : "item-tooltip"}
-      data-tooltip-html={disabled ? undefined : generateItemTooltip(item, isViewerDM, weightUnit)}
-      {...longPressProps}
+      data-tooltip-html={disabled ? undefined : generateItemTooltip(item, isViewerDM, weightUnit, currencyConfig)}
+      {...itemInteractionProps}
     >
-      <InventoryItemVisual item={item} isTextVisible={isTextVisible} isViewerDM={isViewerDM} surfaceProps={{ ...listeners, ...attributes }} />
+      <InventoryItemVisual
+        item={item}
+        isTextVisible={isTextVisible}
+        isViewerDM={isViewerDM}
+        pendingBuyInfo={quickBuy}
+        surfaceProps={surfaceProps}
+      />
     </div>
   );
 }

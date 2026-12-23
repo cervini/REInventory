@@ -1,4 +1,5 @@
 import { generateItemTooltip, getColorForItemType, itemTypeOptions } from '../utils/itemUtils';
+import { formatCpToCost, formatItemStackCost, parseCostToCp } from '../utils/currencyUtils';
 import {
   formatItemWeight,
   KG_TO_LBS,
@@ -85,4 +86,27 @@ test('resolves campaign default weight unit for DM and uncustomized characters, 
   expect(resolveViewerWeightUnit({ user: { uid: 'dm' }, inventories, campaign: kgCampaign })).toBe('kg');
   expect(resolveViewerWeightUnit({ user: { uid: 'pDefault' }, inventories, campaign: kgCampaign })).toBe('kg');
   expect(resolveViewerWeightUnit({ user: { uid: 'pLbsOverride' }, inventories, campaign: kgCampaign })).toBe('lbs');
+});
+
+test('scales item stack costs in currency helpers and tooltips across currency configs', () => {
+  expect(parseCostToCp('2')).toBe(200);
+  expect(formatCpToCost(250)).toBe('2 GP 5 SP');
+  expect(formatItemStackCost('2 gp', 1)).toBe('2 gp');
+  expect(formatItemStackCost('2 gp', 2)).toBe('4 GP (2 GP each)');
+  expect(formatItemStackCost('2', 2)).toBe('4 GP (2 GP each)');
+  expect(formatItemStackCost('5 sp', 3)).toBe('1 GP 5 SP (5 SP each)');
+
+  const euroConfig = {
+    enabled: true,
+    decimals: true,
+    denominations: [{ key: 'gp', name: 'Eurodollars', symbol: 'eb', rate: 1, color: 'gold' }],
+  };
+  expect(formatItemStackCost('12.50 eb', 3, euroConfig)).toBe('37.50 eb (12.50 eb each)');
+
+  const disabledConfig = { enabled: false, decimals: false, denominations: [] };
+  expect(formatItemStackCost('2 gems', 3, disabledConfig)).toBe('6 gems (2 gems each)');
+  expect(formatItemStackCost('Priceless', 4)).toBe('Priceless');
+
+  const stackedPotions = { name: 'Potion', type: 'Potion', cost: '2 gp', stackable: true, quantity: 2 };
+  expect(generateItemTooltip(stackedPotions, false, 'lbs')).toContain('4 GP (2 GP each)');
 });

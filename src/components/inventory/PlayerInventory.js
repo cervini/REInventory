@@ -19,7 +19,7 @@ export default function PlayerInventory({
   playerId, inventoryData, campaign, playerProfiles = {}, user,
   setEditingSettings, cellSizes, gridRefs, onContextMenu, onToggleEquipped, isEquippedVisible,
   isLootPile = false, onArrangeContainers, isArrangingContainers = false, isDragging = false,
-  onUpdateNotes, viewerWeightUnit = null,
+  onUpdateNotes, viewerWeightUnit = null, getItemQuickBuyProps = null,
 }) {
   const viewportRef = useRef(null);
   const panRef = useRef(null);
@@ -407,6 +407,7 @@ export default function PlayerInventory({
                       playerId={playerId}
                       isViewerDM={isViewerDM}
                       weightUnit={itemWeightUnit}
+                      currencyConfig={campaign?.currencyConfig}
                       emptyMessage="No items equipped."
                       source="equipped"
                       layout="horizontal"
@@ -518,6 +519,7 @@ export default function PlayerInventory({
                       playerId={playerId}
                       isViewerDM={isViewerDM}
                       weightUnit={itemWeightUnit}
+                      currencyConfig={campaign?.currencyConfig}
                       onContextMenu={onContextMenu}
                       cellSizes={cellSizes}
                       gridRefs={gridRefs}
@@ -544,6 +546,8 @@ export default function PlayerInventory({
                 playerId={playerId}
                 isViewerDM={isViewerDM}
                 weightUnit={itemWeightUnit}
+                currencyConfig={campaign?.currencyConfig}
+                getItemQuickBuyProps={getItemQuickBuyProps}
                 emptyMessage={isLootPile ? "Empty" : isPlayerDM ? "No managed items." : "There is nothing on the ground."}
               />
             </div>

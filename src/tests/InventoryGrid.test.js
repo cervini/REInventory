@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import toast from 'react-hot-toast';
 import { doc, updateDoc, writeBatch } from 'firebase/firestore';
@@ -414,4 +414,278 @@ test('reflects campaign default kg unit on every item for DM and default players
     <InventoryGrid campaignId="camp-kg" user={{ uid: 'player-lbs' }} userProfile={{ displayName: 'Bram' }} />
   );
   expect(container.querySelector('.inventory-item').getAttribute('data-tooltip-html')).toContain('3 lbs');
+});
+
+test('dragging a merchant stack charges full unit * quantity cost and partial stack merge charges exact transferred units', async () => {
+  const merchantPotions = {
+    id: 'm-pot-stack',
+    name: 'Healing Potion',
+    type: 'Potion',
+    cost: '50 gp',
+    stackable: true,
+    quantity: 3,
+    maxStack: 5,
+    w: 1,
+    h: 1,
+  };
+
+  // 1. Player has 100 gp (enough for 2, not all 3 = 150 gp): taking the full stack is blocked
+  const batch1 = makeBatch();
+  setupGrid({
+    inventories: {
+      'merchant-1': { ownerId: 'merchant-1', characterName: 'Shop', isMerchant: true, trayItems: [merchantPotions] },
+      'player-1': { ownerId: 'player-1', characterName: 'Hero', currency: { gp: 100, sp: 0, cp: 0 }, trayItems: [], containers: {} },
+    },
+  });
+
+  await act(async () => {
+    await capturedDndHandlers.onDragEnd({
+      active: { data: { current: { item: merchantPotions, ownerId: 'merchant-1', source: 'tray', containerId: 'tray' } } },
+      over: { id: 'player-1|tray|tray', data: { current: {} } },
+    });
+  });
+
+  expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('150 GP'));
+  expect(batch1.commit).not.toHaveBeenCalled();
+
+  // 2. Player has 200 gp: taking the full stack of 3 charges 150 gp (leaving 50 gp)
+  jest.clearAllMocks();
+  const batch2 = makeBatch();
+  setupGrid({
+    inventories: {
+      'merchant-1': { ownerId: 'merchant-1', characterName: 'Shop', isMerchant: true, trayItems: [merchantPotions] },
+      'player-1': { ownerId: 'player-1', characterName: 'Hero', currency: { gp: 200, sp: 0, cp: 0 }, trayItems: [], containers: {} },
+    },
+  });
+
+  await act(async () => {
+    await capturedDndHandlers.onDragEnd({
+      active: { data: { current: { item: merchantPotions, ownerId: 'merchant-1', source: 'tray', containerId: 'tray' } } },
+      over: { id: 'player-1|tray|tray', data: { current: {} } },
+    });
+  });
+
+  expect(batch2.commit).toHaveBeenCalledTimes(1);
+  expect(batch2.update).toHaveBeenCalledWith(
+    { path: 'campaigns/camp-1/inventories/player-1' },
+    expect.objectContaining({
+      currency: { gp: 50, sp: 0, cp: 0 },
+      trayItems: [expect.objectContaining({ id: 'm-pot-stack', quantity: 3 })],
+    })
+  );
+
+  // 3. Partial stack merge: merchant has 5 at 50 gp each, player has 4/5 -> transfers 1 and charges 50 gp (not 10 gp!)
+  jest.clearAllMocks();
+  const batch3 = makeBatch();
+  const merchantFive = { ...merchantPotions, quantity: 5 };
+  const playerFour = { ...merchantPotions, id: 'p-pot-4', quantity: 4 };
+  setupGrid({
+    inventories: {
+      'merchant-1': { ownerId: 'merchant-1', characterName: 'Shop', isMerchant: true, trayItems: [merchantFive] },
+      'player-1': { ownerId: 'player-1', characterName: 'Hero', currency: { gp: 80, sp: 0, cp: 0 }, trayItems: [playerFour], containers: {} },
+    },
+  });
+
+  await act(async () => {
+    await capturedDndHandlers.onDragEnd({
+      active: { data: { current: { item: merchantFive, ownerId: 'merchant-1', source: 'tray', containerId: 'tray' } } },
+      over: { id: 'p-pot-4', data: { current: { item: playerFour, ownerId: 'player-1', source: 'tray', containerId: 'tray' } } },
+    });
+  });
+
+  expect(batch3.commit).toHaveBeenCalledTimes(1);
+  expect(batch3.update).toHaveBeenCalledWith(
+    { path: 'campaigns/camp-1/inventories/player-1' },
+    expect.objectContaining({
+      currency: { gp: 30, sp: 0, cp: 0 },
+      trayItems: [expect.objectContaining({ id: 'p-pot-4', quantity: 5 })],
+    })
+  );
+  expect(batch3.update).toHaveBeenCalledWith(
+    { path: 'campaigns/camp-1/inventories/merchant-1' },
+    { trayItems: [expect.objectContaining({ id: 'm-pot-stack', quantity: 4 })] }
+  );
+});
+
+describe('merchant click and hold-to-accelerate quick-buy', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
+  });
+
+  test('subsequent clicks batch multiple items into one purchase, merging into existing bag stacks first then free bag slots', async () => {
+    const batch = makeBatch();
+    const merchantPotions = {
+      id: 'm-pot',
+      name: 'Healing Potion',
+      type: 'Potion',
+      cost: '10 gp',
+      stackable: true,
+      quantity: 10,
+      maxStack: 5,
+      w: 1,
+      h: 1,
+    };
+    const existingBagPotions = {
+      id: 'bag-pot',
+      name: 'Healing Potion',
+      type: 'Potion',
+      cost: '10 gp',
+      stackable: true,
+      quantity: 4,
+      maxStack: 5,
+      x: 0,
+      y: 0,
+      w: 1,
+      h: 1,
+    };
+
+    setupGrid({
+      inventories: {
+        'merchant-1': { ownerId: 'merchant-1', characterName: 'Alchemist', isMerchant: true, trayItems: [merchantPotions] },
+        'player-1': {
+          ownerId: 'player-1',
+          characterName: 'Hero',
+          currency: { gp: 100, sp: 0, cp: 0 },
+          trayItems: [],
+          containers: {
+            backpack: { id: 'backpack', name: 'Backpack', gridWidth: 4, gridHeight: 4, gridItems: [existingBagPotions] },
+          },
+        },
+      },
+    });
+
+    const shopSection = screen.getByRole('region', { name: 'Merchants' });
+    const merchantSurface = within(shopSection).getByText('Healing Potion');
+
+    // Click 3 times within the auto-buy window
+    fireEvent.pointerDown(merchantSurface, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    expect(screen.getByTestId('pending-buy-m-pot')).toHaveTextContent('+1');
+    expect(screen.getByTestId('pending-buy-m-pot')).toHaveTextContent('10 GP');
+
+    act(() => {
+      jest.advanceTimersByTime(250);
+    });
+    fireEvent.pointerDown(merchantSurface, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    expect(screen.getByTestId('pending-buy-m-pot')).toHaveTextContent('+2');
+    expect(screen.getByTestId('pending-buy-m-pot')).toHaveTextContent('20 GP');
+
+    act(() => {
+      jest.advanceTimersByTime(250);
+    });
+    fireEvent.pointerDown(merchantSurface, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+    expect(screen.getByTestId('pending-buy-m-pot')).toHaveTextContent('+3');
+    expect(screen.getByTestId('pending-buy-m-pot')).toHaveTextContent('30 GP');
+
+    // Not committed yet before the 600ms pause completes
+    expect(batch.commit).not.toHaveBeenCalled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(600);
+    });
+
+    expect(batch.commit).toHaveBeenCalledTimes(1);
+    expect(batch.update).toHaveBeenCalledWith(
+      { path: 'campaigns/camp-1/inventories/merchant-1' },
+      { trayItems: [expect.objectContaining({ id: 'm-pot', quantity: 7 })] }
+    );
+    expect(batch.update).toHaveBeenCalledWith(
+      { path: 'campaigns/camp-1/inventories/player-1' },
+      { currency: { gp: 70, sp: 0, cp: 0 } }
+    );
+    // 1 merged into existing stack (4 -> 5), remaining 2 placed into a new slot in the backpack
+    expect(batch.update).toHaveBeenCalledWith(
+      { path: 'campaigns/camp-1/inventories/player-1/containers/backpack' },
+      {
+        gridItems: [
+          expect.objectContaining({ id: 'bag-pot', quantity: 5 }),
+          expect.objectContaining({ name: 'Healing Potion', quantity: 2 }),
+        ],
+      }
+    );
+  });
+
+  test('holding mouse button accelerates item count and caps at player wallet affordability', async () => {
+    const batch = makeBatch();
+    const merchantArrows = {
+      id: 'm-arrows',
+      name: 'Arrows',
+      type: 'Ammunition',
+      cost: '5 gp',
+      stackable: true,
+      quantity: 50,
+      maxStack: 20,
+      w: 1,
+      h: 1,
+    };
+
+    setupGrid({
+      inventories: {
+        'merchant-1': { ownerId: 'merchant-1', characterName: 'Fletcher', isMerchant: true, trayItems: [merchantArrows] },
+        'player-1': {
+          ownerId: 'player-1',
+          characterName: 'Hero',
+          currency: { gp: 60, sp: 0, cp: 0 }, // Can afford at most 12 arrows (60 gp)
+          trayItems: [],
+          containers: {}, // No bags -> falls back to Floor / Ground tray
+        },
+      },
+    });
+
+    const shopSection = screen.getByRole('region', { name: 'Merchants' });
+    const merchantSurface = within(shopSection).getByText('Arrows');
+
+    fireEvent.pointerDown(merchantSurface, { button: 0, pointerId: 1, pointerType: 'mouse', clientX: 20, clientY: 20 });
+
+    // First 600ms of holding: initial delay (280ms) + 1st interval (220ms) -> 2 items
+    act(() => {
+      jest.advanceTimersByTime(600);
+    });
+    const badgeAfter600ms = screen.getByTestId('pending-buy-m-arrows').textContent;
+    const countAt600ms = parseInt(badgeAfter600ms.match(/\+(\d+)/)[1], 10);
+    expect(countAt600ms).toBe(2);
+
+    // Next 600ms of holding (600ms -> 1200ms): intervals accelerate, adding 6+ more items!
+    act(() => {
+      jest.advanceTimersByTime(600);
+    });
+    const countAt1200ms = parseInt(screen.getByTestId('pending-buy-m-arrows').textContent.match(/\+(\d+)/)[1], 10);
+    expect(countAt1200ms - countAt600ms).toBeGreaterThan(countAt600ms);
+
+    // Hold longer: must cap cleanly at 12 (60 GP max affordable) instead of taking all 50
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(screen.getByTestId('pending-buy-m-arrows')).toHaveTextContent('+12');
+    expect(screen.getByTestId('pending-buy-m-arrows')).toHaveTextContent('60 GP');
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('cannot afford more than 12'));
+
+    // Release mouse button, then wait 600ms to auto-commit
+    fireEvent.pointerUp(window, { button: 0, pointerId: 1, pointerType: 'mouse', clientX: 20, clientY: 20 });
+    await act(async () => {
+      jest.advanceTimersByTime(600);
+    });
+
+    expect(batch.commit).toHaveBeenCalledTimes(1);
+    expect(batch.update).toHaveBeenCalledWith(
+      { path: 'campaigns/camp-1/inventories/merchant-1' },
+      { trayItems: [expect.objectContaining({ id: 'm-arrows', quantity: 38 })] }
+    );
+    expect(batch.update).toHaveBeenCalledWith(
+      { path: 'campaigns/camp-1/inventories/player-1' },
+      {
+        currency: { gp: 0, sp: 0, cp: 0 },
+        trayItems: [expect.objectContaining({ name: 'Arrows', quantity: 12 })],
+      }
+    );
+  });
 });
