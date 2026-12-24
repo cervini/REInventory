@@ -308,3 +308,33 @@ test('InventorySettings inherits campaign default weight unit until customized b
   const inventoryWrite = batch.update.mock.calls.find(([reference]) => reference.endsWith('/player'))[1];
   expect(inventoryWrite).toEqual(expect.objectContaining({ weightUnit: 'lbs', weightUnitCustomized: true }));
 });
+
+test('AddItem shows "Save to my custom items" only when onSaveToCompendium is provided and saves only after inventory success', async () => {
+  const { unmount } = render(<AddItem onAddItem={jest.fn()} onClose={jest.fn()} />);
+  expect(screen.queryByLabelText('Save to my custom items')).not.toBeInTheDocument();
+  unmount();
+
+  const onAddItem = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const onSaveToCompendium = jest.fn().mockResolvedValue(true);
+  const onClose = jest.fn();
+
+  render(<AddItem onAddItem={onAddItem} onSaveToCompendium={onSaveToCompendium} onClose={onClose} />);
+
+  userEvent.type(screen.getByLabelText('Item name'), 'Sunblade');
+  const compendiumToggle = screen.getByLabelText('Save to my custom items');
+  expect(compendiumToggle).not.toBeChecked();
+  userEvent.click(compendiumToggle);
+  expect(compendiumToggle).toBeChecked();
+
+  // First attempt fails inventory save -> must not write duplicate to compendium yet
+  userEvent.click(screen.getByRole('button', { name: 'Create Item' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
+  expect(onSaveToCompendium).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+
+  // Retry succeeds -> saves to inventory AND custom compendium, then closes
+  userEvent.click(screen.getByRole('button', { name: 'Create Item' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(onSaveToCompendium).toHaveBeenCalledTimes(1);
+  expect(onSaveToCompendium).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sunblade' }));
+});

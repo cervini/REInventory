@@ -1,4 +1,4 @@
-import { generateItemTooltip, getColorForItemType, itemTypeOptions } from '../utils/itemUtils';
+import { buildCompendiumItem, generateItemTooltip, getColorForItemType, itemTypeOptions } from '../utils/itemUtils';
 import { formatCpToCost, formatItemStackCost, parseCostToCp, resolveItemUnitCost } from '../utils/currencyUtils';
 import {
   formatItemWeight,
@@ -130,4 +130,65 @@ test('parses thousands-separated and platinum/electrum costs and distinguishes f
     denominations: [{ key: 'gp', name: 'Bottle Caps', symbol: 'caps', rate: 1, color: 'gold' }],
   };
   expect(resolveItemUnitCost('50 gp', capsConfig)).toEqual({ status: 'unrecognized', unitCostCp: 0 });
+});
+
+test('buildCompendiumItem strips grid positions, instance notes, and unrevealed DM secrets for players', () => {
+  const cursedBlade = {
+    id: 'inv-1',
+    name: '  Whispering Blade  ',
+    type: 'Weapon',
+    w: 1,
+    h: 3,
+    x: 4,
+    y: 2,
+    stackable: false,
+    quantity: 3,
+    cost: '250 gp',
+    weight: '3 lbs',
+    rarity: 'Rare',
+    attunement: 'Yes',
+    description: 'An obsidian short sword.',
+    weaponStats: { damage: '1d6 + 1', damageType: 'Piercing', properties: 'Finesse' },
+    magicProperties: 'Cursed: whispers to nearby fiends.',
+    magicPropertiesVisible: false,
+    note: 'Found in crypt',
+    dmNote: 'Belongs to Lord Vane',
+    icon: 'broadsword',
+  };
+
+  const playerSaved = buildCompendiumItem(cursedBlade, { isDM: false, createId: () => 'comp-player' });
+  expect(playerSaved).toEqual({
+    id: 'comp-player',
+    name: 'Whispering Blade',
+    type: 'Weapon',
+    w: 1,
+    h: 3,
+    stackable: false,
+    maxStack: null,
+    quantity: 1,
+    cost: '250 gp',
+    weight: '3 lbs',
+    rarity: 'Rare',
+    attunement: 'Yes',
+    description: 'An obsidian short sword.',
+    weaponStats: { damage: '1d6 + 1', damageType: 'Piercing', properties: 'Finesse' },
+    magicProperties: '',
+    magicPropertiesVisible: false,
+    icon: 'broadsword',
+  });
+  expect(playerSaved).not.toHaveProperty('x');
+  expect(playerSaved).not.toHaveProperty('y');
+  expect(playerSaved).not.toHaveProperty('note');
+  expect(playerSaved).not.toHaveProperty('dmNote');
+
+  const dmSaved = buildCompendiumItem(cursedBlade, { isDM: true, createId: () => 'comp-dm' });
+  expect(dmSaved.magicProperties).toBe('Cursed: whispers to nearby fiends.');
+  expect(dmSaved.magicPropertiesVisible).toBe(false);
+
+  const revealedPlayerSaved = buildCompendiumItem(
+    { ...cursedBlade, magicPropertiesVisible: true },
+    { isDM: false, createId: () => 'comp-revealed' }
+  );
+  expect(revealedPlayerSaved.magicProperties).toBe('Cursed: whispers to nearby fiends.');
+  expect(revealedPlayerSaved.magicPropertiesVisible).toBe(true);
 });

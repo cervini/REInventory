@@ -10,7 +10,7 @@ import './AddItem.css';
 
 const itemTypes = ['Weapon', 'Armor', 'Potion', 'Magic', 'Ammunition', 'Tool', 'Treasure', 'Gear', 'Other'];
 
-export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currencyConfig, weightUnit = null }) {
+export default function AddItem({ onAddItem, onSaveToCompendium = null, onClose, itemToEdit, isDM, currencyConfig, weightUnit = null }) {
   
   const isEditMode = !!itemToEdit;
   const itemBeingEdited = isEditMode ? itemToEdit.item : null;
@@ -41,6 +41,7 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currency
   const [armorType, setArmorType] = useState(itemBeingEdited?.armorStats?.armorType || 'Light');
   const [stealthDisadvantage, setStealthDisadvantage] = useState(isEditMode ? itemBeingEdited.armorStats?.stealthDisadvantage ?? false : false);
   const [strengthRequirement, setStrengthRequirement] = useState(itemBeingEdited?.armorStats?.strengthRequirement ?? 0);
+  const [saveToCompendium, setSaveToCompendium] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const requestInProgress = useRef(false);
@@ -153,15 +154,21 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currency
     requestInProgress.current = true;
     setSaving(true);
     try {
-      const result = await onAddItem(isEditMode ? itemData : {
-          id: newItemId.current || (newItemId.current = crypto.randomUUID()),
-          ...itemData,
-          x: 0,
-          y: 0,
-        });
+      const submittedItem = isEditMode ? itemData : {
+        id: newItemId.current || (newItemId.current = crypto.randomUUID()),
+        ...itemData,
+        x: 0,
+        y: 0,
+      };
+      const result = await onAddItem(submittedItem);
       if (result === false) {
         setError('Could not save this item. Your changes are still here; please try again.');
-      } else onClose();
+      } else {
+        if (saveToCompendium && typeof onSaveToCompendium === 'function') {
+          await onSaveToCompendium(isEditMode ? { ...itemBeingEdited, ...itemData } : submittedItem);
+        }
+        onClose();
+      }
     } catch (err) {
       setError('Could not save this item. Your changes are still here; please try again.');
     } finally {
@@ -261,6 +268,26 @@ export default function AddItem({ onAddItem, onClose, itemToEdit, isDM, currency
               <div className="add-item__half"><label htmlFor={`${formId}-quantity`} className="add-item__label">Quantity</label><input id={`${formId}-quantity`} type="number" min="1" step="1" required value={quantity} onChange={event => setQuantity(event.target.value)} disabled={!stackable && !isEditMode} className="add-item__field" /></div>
               {stackable && <div className="add-item__half"><label htmlFor={`${formId}-stack`} className="add-item__label">Maximum stack</label><input id={`${formId}-stack`} type="number" min="1" step="1" required value={maxStack} onChange={event => setMaxStack(event.target.value)} className="add-item__field" /></div>}
             </div>
+            {typeof onSaveToCompendium === 'function' && (
+              <div className="add-item__compendium-option">
+                <div className="add-item__checkbox-col add-item__checkbox-col--tight">
+                  <input
+                    id={`${formId}-save-compendium`}
+                    type="checkbox"
+                    checked={saveToCompendium}
+                    onChange={event => setSaveToCompendium(event.target.checked)}
+                    aria-describedby={`${formId}-save-compendium-hint`}
+                    className="add-item__checkbox"
+                  />
+                  <label htmlFor={`${formId}-save-compendium`} className="add-item__checkbox-label add-item__checkbox-label--strong">
+                    Save to my custom items
+                  </label>
+                </div>
+                <p id={`${formId}-save-compendium-hint`} className="add-item__hint">
+                  Also saves a reusable copy in your custom item compendium.
+                </p>
+              </div>
+            )}
           </section>
 
           {isDM && (

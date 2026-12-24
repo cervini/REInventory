@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import toast from 'react-hot-toast';
-import { doc, updateDoc, writeBatch } from 'firebase/firestore';
+import { doc, updateDoc, writeBatch, setDoc, collection, addDoc } from 'firebase/firestore';
 import InventoryGrid from '../components/inventory/InventoryGrid';
 import { useCampaignStore } from '../stores/useCampaignStore';
 
@@ -9,6 +9,8 @@ let capturedDndHandlers = {};
 
 jest.mock('firebase/firestore', () => ({
   doc: jest.fn((...parts) => ({ path: parts.slice(1).join('/') })),
+  collection: jest.fn((...parts) => ({ path: parts.slice(1).join('/') })),
+  addDoc: jest.fn(),
   updateDoc: jest.fn(),
   writeBatch: jest.fn(),
   setDoc: jest.fn(),
@@ -85,6 +87,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   capturedDndHandlers = {};
   doc.mockImplementation((...parts) => ({ path: parts.slice(1).join('/') }));
+  collection.mockImplementation((...parts) => ({ path: parts.slice(1).join('/') }));
+  addDoc.mockResolvedValue({ id: 'saved-compendium-doc' });
+  setDoc.mockResolvedValue();
   updateDoc.mockResolvedValue();
 });
 
@@ -824,4 +829,114 @@ describe('merchant click and hold-to-accelerate quick-buy', () => {
     expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('cannot afford'));
     expect(batch2.commit).toHaveBeenCalledTimes(1);
   });
+});
+
+test('saves existing inventory items to custom compendium via context menu without leaking hidden DM properties to players', async () => {
+  const mysteryBlade = {
+    id: 'blade-1',
+    name: 'Runed Longsword',
+    type: 'Weapon',
+    x: 1,
+    y: 2,
+    w: 1,
+    h: 3,
+    magicProperties: 'Secret curse of frailty',
+    magicPropertiesVisible: false,
+    note: 'Player note',
+    dmNote: 'DM secret note',
+  };
+
+  // 1. Player saves item from their own bag -> strips coordinates, notes, and hidden DM magicProperties
+  const { unmount } = setupGrid({
+    isDM: false,
+    userUid: 'player-1',
+    inventories: {
+      'player-1': {
+        ownerId: 'player-1',
+        characterName: 'Hero',
+        trayItems: [],
+        containers: {
+          backpack: { id: 'backpack', name: 'Backpack', gridWidth: 4, gridHeight: 4, gridItems: [mysteryBlade] },
+        },
+      },
+    },
+  });
+
+  fireEvent.contextMenu(screen.getByText('Runed Longsword'));
+  userEvent.click(screen.getByRole('menuitem', { name: 'Save to Compendium' }));
+
+  await waitFor(() => expect(addDoc).toHaveBeenCalledTimes(1));
+  expect(addDoc).toHaveBeenCalledWith(
+    { path: 'compendiums/player-1/masterItems' },
+    expect.objectContaining({
+      name: 'Runed Longsword',
+      type: 'Weapon',
+      magicProperties: '',
+      magicPropertiesVisible: false,
+    })
+  );
+  expect(addDoc.mock.calls[0][1]).not.toHaveProperty('x');
+  expect(addDoc.mock.calls[0][1]).not.toHaveProperty('note');
+  expect(addDoc.mock.calls[0][1]).not.toHaveProperty('dmNote');
+  expect(toast.success).toHaveBeenCalledWith('Saved Runed Longsword to your custom items.');
+  unmount();
+
+  // 2. DM saves the same item -> preserves hidden magicProperties in DM's compendium
+  jest.clearAllMocks();
+  collection.mockImplementation((...parts) => ({ path: parts.slice(1).join('/') }));
+  addDoc.mockResolvedValue({ id: 'dm-compendium-doc' });
+
+  setupGrid({
+    isDM: true,
+    userUid: 'dm-1',
+    inventories: {
+      'player-1': {
+        ownerId: 'player-1',
+        characterName: 'Hero',
+        trayItems: [mysteryBlade],
+        containers: {},
+      },
+    },
+  });
+
+  fireEvent.contextMenu(screen.getByText('Runed Longsword'));
+  userEvent.click(screen.getByRole('menuitem', { name: 'Save to Compendium' }));
+
+  await waitFor(() => expect(addDoc).toHaveBeenCalledWith(
+    { path: 'compendiums/dm-1/masterItems' },
+    expect.objectContaining({
+      name: 'Runed Longsword',
+      magicProperties: 'Secret curse of frailty',
+    })
+  ));
+});
+
+test('creating a new item with "Save to my custom items" checked adds it to both inventory and custom compendium', async () => {
+  setupGrid({
+    isDM: false,
+    userUid: 'player-1',
+    inventories: {
+      'player-1': {
+        ownerId: 'player-1',
+        characterName: 'Hero',
+        trayItems: [],
+        containers: {},
+      },
+    },
+  });
+
+  userEvent.click(screen.getByRole('button', { name: 'Create New Item' }));
+  userEvent.type(screen.getByLabelText('Item name'), 'Grappling Hook');
+  userEvent.click(screen.getByLabelText('Save to my custom items'));
+  userEvent.click(screen.getByRole('button', { name: 'Create Item' }));
+
+  await waitFor(() => expect(setDoc).toHaveBeenCalledWith(
+    { path: 'campaigns/camp-1/inventories/player-1' },
+    { trayItems: [expect.objectContaining({ name: 'Grappling Hook' })] },
+    { merge: true }
+  ));
+  await waitFor(() => expect(addDoc).toHaveBeenCalledWith(
+    { path: 'compendiums/player-1/masterItems' },
+    expect.objectContaining({ name: 'Grappling Hook' })
+  ));
 });

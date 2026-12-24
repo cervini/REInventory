@@ -216,3 +216,40 @@ test('picker traps keyboard focus and Escape restores the opener', async () => {
   expect(opener).toHaveFocus();
   opener.remove();
 });
+
+test('allows creating a new custom item directly from AddFromCompendium and auto-selects it', async () => {
+  const props = renderPicker();
+  await screen.findByRole('button', { name: /Torch Gear/ });
+
+  // Switch to My custom items when empty -> shows helpful onboarding message and action button
+  userEvent.selectOptions(screen.getByRole('combobox', { name: 'Collection' }), 'custom');
+  expect(screen.getByText(/No custom items saved yet/i)).toBeVisible();
+
+  userEvent.click(screen.getByRole('button', { name: 'Create custom item' }));
+  expect(screen.getByRole('dialog', { name: 'Add New Item' })).toBeVisible();
+
+  // Pressing Escape closes only the inner AddItem modal, keeping AddFromCompendium open
+  userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog', { name: 'Add New Item' })).not.toBeInTheDocument();
+  expect(props.onClose).not.toHaveBeenCalled();
+
+  // Open via the toolbar button while viewing Global compendium -> switches to custom and selects new item
+  userEvent.selectOptions(screen.getByRole('combobox', { name: 'Collection' }), 'global');
+  userEvent.click(screen.getByRole('button', { name: 'New custom item' }));
+  userEvent.type(screen.getByLabelText('Item name'), 'Moonstone Amulet');
+  userEvent.click(screen.getByRole('button', { name: 'Create Item' }));
+
+  await waitFor(() => {
+    expect(addDoc).toHaveBeenCalledWith(
+      'compendiums/player/masterItems',
+      expect.objectContaining({ name: 'Moonstone Amulet' })
+    );
+    expect(screen.queryByRole('dialog', { name: 'Add New Item' })).not.toBeInTheDocument();
+  });
+  expect(screen.getByRole('combobox', { name: 'Collection' })).toHaveValue('custom');
+
+  // Simulate Firestore realtime snapshot delivering the saved custom item -> already selected!
+  act(() => customListener({ docs: [{ id: 'new-custom-item', data: () => ({ id: 'inventory-copy', name: 'Moonstone Amulet', type: 'Gear', w: 1, h: 1 }) }] }));
+  expect(screen.getByRole('heading', { name: 'Moonstone Amulet' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Add item' })).toBeEnabled();
+});

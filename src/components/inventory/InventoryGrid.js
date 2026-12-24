@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
-import { doc, updateDoc, writeBatch, setDoc, runTransaction, arrayUnion } from "firebase/firestore";
+import { doc, updateDoc, writeBatch, setDoc, runTransaction, arrayUnion, collection, addDoc } from "firebase/firestore";
 import { db } from '../../firebase';
 import { DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSensors, pointerWithin } from '@dnd-kit/core';
 import PlayerInventory from './PlayerInventory';
@@ -22,6 +22,7 @@ import { useCampaignStore } from '../../stores/useCampaignStore';
 import CampaignSettings from '../campaign/CampaignSettings';
 import { deductCurrency, normalizeCurrencyConfig, formatCpToCost, resolveItemUnitCost } from '../../utils/currencyUtils';
 import { buildExportFilename, buildInventoryExport, downloadJsonFile } from '../../utils/exportUtils';
+import { buildCompendiumItem } from '../../utils/itemUtils';
 import { canEditCharacterSettings, clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder, placeItemsIntoInventory } from '../../utils/inventoryActions';
 import { resolveViewerWeightUnit } from '../../utils/weightUtils';
 import { useMerchantQuickBuy } from '../../hooks/useMerchantQuickBuy';
@@ -375,6 +376,10 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
         availableActions.push({
           label: 'Edit Item',
           onClick: () => handleStartEdit(item, playerId, containerId),
+        });
+        availableActions.push({
+          label: 'Save to Compendium',
+          onClick: () => handleSaveItemToCompendium(item),
         });
         availableActions.push({
           label: 'Duplicate Item',
@@ -786,6 +791,32 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
     if (!item) return;
     setItemToEdit({ item, playerId, containerId });
     setShowAddItem(true);
+  };
+
+  /**
+   * Saves a sanitized template copy of an item into the signed-in user's Custom Compendium.
+   * @param {object} itemToSave - The item object to save as a custom compendium entry.
+   * @returns {Promise<boolean>} True if saved successfully, false otherwise.
+   */
+  const handleSaveItemToCompendium = async (itemToSave) => {
+    if (!user?.uid || !itemToSave) {
+      toast.error("Sign in to save custom items.");
+      return false;
+    }
+    const payload = buildCompendiumItem(itemToSave, { isDM });
+    if (!payload?.name) {
+      toast.error("Cannot save an unnamed item to your compendium.");
+      return false;
+    }
+    try {
+      await addDoc(collection(db, "compendiums", user.uid, "masterItems"), payload);
+      toast.success(`Saved ${payload.name} to your custom items.`);
+      return true;
+    } catch (error) {
+      console.error("Failed to save item to custom compendium:", error);
+      toast.error(`Could not save ${payload.name} to your custom items.`);
+      return false;
+    }
   };
 
   /**
@@ -1688,6 +1719,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
           inventories={inventories}
           onAddItem={handleAddItem}
           user={user}
+          currencyConfig={campaign?.currencyConfig}
           weightUnit={viewerWeightUnit}
         />
       )}
@@ -1735,6 +1767,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
       {showAddItem && (
         <AddItem
           onAddItem={handleAddItem}
+          onSaveToCompendium={handleSaveItemToCompendium}
           onClose={() => {
             setShowAddItem(false);
             setItemToEdit(null);

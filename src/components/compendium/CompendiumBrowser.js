@@ -8,7 +8,7 @@ import './Compendium.css';
 
 const rarities = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact'];
 
-export default function CompendiumBrowser({ entries, selectedKey, onSelect, isLoading, errors = [], onRetry, disabled = false, isViewerDM = false, weightUnit = null, children }) {
+export default function CompendiumBrowser({ entries, selectedKey, onSelect, isLoading, errors = [], onRetry, disabled = false, isViewerDM = false, weightUnit = null, emptyMessage = null, emptyAction = null, children }) {
   const fieldId = useId();
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
@@ -52,7 +52,7 @@ export default function CompendiumBrowser({ entries, selectedKey, onSelect, isLo
               <span className="compendium-browser__item-text"><strong>{entry.item.name || 'Unnamed item'}</strong><span>{entry.item.type || 'Other'} · {entry.item.rarity || 'Common'} · {entry.source}</span></span>
               <span className="compendium-browser__dimensions">{entry.item.w || 1}×{entry.item.h || 1}</span>
             </button>
-          )) : <div className="compendium-browser__empty"><BookOpenIcon aria-hidden="true" /><p>{entries.length ? 'No matching items.' : errors.some(Boolean) ? 'Items are unavailable.' : 'No items in this collection yet.'}</p>{entries.length > 0 && <button type="button" className="compendium__button" onClick={resetFilters} disabled={disabled}>Clear filters</button>}</div>}
+          )) : <div className="compendium-browser__empty"><BookOpenIcon aria-hidden="true" /><p>{entries.length ? 'No matching items.' : errors.some(Boolean) ? 'Items are unavailable.' : (emptyMessage || 'No items in this collection yet.')}</p>{entries.length > 0 ? <button type="button" className="compendium__button" onClick={resetFilters} disabled={disabled}>Clear filters</button> : (!errors.some(Boolean) && emptyAction)}</div>}
         </div>
         {item && <section className="compendium-browser__details" aria-label="Item details">
           <div className="compendium-browser__detail-heading"><span className={`compendium-browser__icon ${getColorForItemType(item.type)}`}><DynamicIcon iconName={item.icon || 'book_black'} /></span><div><h2>{item.name || 'Unnamed item'}</h2><p>{item.type || 'Other'} · {item.rarity || 'Common'} · {selected.source}</p></div></div>

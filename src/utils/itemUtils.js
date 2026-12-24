@@ -135,3 +135,59 @@ export const generateItemTooltip = (item, isViewerDM = false, weightUnit = null,
   tooltipHtml += `</div>`;
   return tooltipHtml;
 };
+
+/**
+ * Builds a clean, Firestore-safe compendium masterItem payload from an item object.
+ * Strips grid coordinates (x, y) and campaign-instance notes (note, dmNote),
+ * normalizes quantities, and omits unrevealed DM magic properties when saved by a non-DM player.
+ *
+ * @param {object} item - Source inventory or form item data.
+ * @param {object} [options]
+ * @param {boolean} [options.isDM=false] - Whether the user saving the item has DM visibility on it.
+ * @param {Function} [options.createId] - ID generator for the new compendium template.
+ * @returns {object|null} Sanitized compendium item object, or null if invalid.
+ */
+export function buildCompendiumItem(item, { isDM = false, createId = () => crypto.randomUUID() } = {}) {
+  if (!item) return null;
+  const canIncludeMagicProperties = Boolean(isDM || item.magicPropertiesVisible);
+  const stackable = Boolean(item.stackable);
+  const type = item.type || 'Other';
+
+  const payload = {
+    id: createId(),
+    name: String(item.name || '').trim(),
+    w: Math.max(1, parseInt(item.w, 10) || 1),
+    h: Math.max(1, parseInt(item.h, 10) || 1),
+    type,
+    stackable,
+    maxStack: stackable ? Math.max(1, parseInt(item.maxStack, 10) || 20) : null,
+    quantity: stackable ? Math.max(1, parseInt(item.quantity, 10) || 1) : 1,
+    cost: item.cost ?? '',
+    weight: item.weight ?? '',
+    description: item.description ?? '',
+    rarity: item.rarity || 'Common',
+    magicProperties: canIncludeMagicProperties ? (item.magicProperties ?? '') : '',
+    magicPropertiesVisible: canIncludeMagicProperties ? Boolean(item.magicPropertiesVisible) : false,
+    attunement: item.attunement || 'No',
+    icon: item.icon || null,
+  };
+
+  if (type === 'Weapon' && item.weaponStats) {
+    payload.weaponStats = {
+      damage: item.weaponStats.damage ?? '',
+      damageType: item.weaponStats.damageType ?? '',
+      properties: item.weaponStats.properties ?? '',
+    };
+  }
+
+  if (type === 'Armor' && item.armorStats) {
+    payload.armorStats = {
+      armorClass: item.armorStats.armorClass ?? '',
+      armorType: item.armorStats.armorType || 'Light',
+      stealthDisadvantage: Boolean(item.armorStats.stealthDisadvantage),
+      strengthRequirement: Number(item.armorStats.strengthRequirement) || 0,
+    };
+  }
+
+  return payload;
+}
