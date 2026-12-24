@@ -2,12 +2,12 @@
 
 *A modern, visual inventory management system for tabletop RPGs*
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Available-brightgreen)](https://re-inventory-v2.web.app/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Available-brightgreen)](https://reinventory.cervini.dev/)
 [![Firebase](https://img.shields.io/badge/Firebase-Hosted-orange)](https://firebase.google.com/)
 [![React](https://img.shields.io/badge/React-19+-blue)](https://reactjs.org/)
 [![Status](https://img.shields.io/badge/Status-Maintenance%20Mode-blue)](#project-status)
 
-> **Project Status:** REInventory is **feature-complete and in maintenance mode**. The hosted app at [re-inventory-v2.web.app](https://re-inventory-v2.web.app/) remains **free and online** for everyone, though new features are no longer actively planned. Well-scoped bug fixes and security PRs are still welcome, and you can export your data to JSON at any time or self-host your own instance below.
+> **Project Status:** REInventory is **feature-complete and in maintenance mode**. The hosted app at [reinventory.cervini.dev](https://reinventory.cervini.dev/) remains **free and online** for everyone, though new features are no longer actively planned. Well-scoped bug fixes and security PRs are still welcome, and you can export your data to JSON at any time or self-host your own instance below.
 
 ## Overview
 
@@ -50,7 +50,7 @@ Add characters with pre-stocked D&D 5e starter packs, invite players via a memor
 
 ### For Players & Dungeon Masters
 
-1. **Visit the App:** Go to **[re-inventory-v2.web.app](https://re-inventory-v2.web.app/)**.
+1. **Visit the App:** Go to **[reinventory.cervini.dev](https://reinventory.cervini.dev/)**.
 2. **Create a Campaign (DMs):** Create a campaign to receive a unique join code and clickable invite link to share with your party.
 3. **Join a Campaign (Players):** Open the invite link or enter the join code to create your character and pick an optional starter pack.
 4. **Manage Inventory:** Everyone gets their own bag canvas, equipment drawer, floor tray, and wallet. DMs can manage all player inventories, shared loot piles, and merchants.
@@ -89,7 +89,7 @@ npm start
 
 ### Deploying to Your Own Firebase Project
 
-1. Create a Firebase project and enable **Authentication** (Email/Password and/or Google) and **Cloud Firestore**.
+1. Create a Firebase project and enable **Authentication** (Email/Password and/or Google; if using a custom domain, add it under **Authentication → Settings → Authorized domains**) and **Cloud Firestore**.
 2. Install the Firebase CLI (`npm install -g firebase-tools`), sign in (`firebase login`), and point `.firebaserc` to your project ID.
 3. Deploy Firestore security rules:
    ```bash
@@ -112,7 +112,7 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 ## Links
 
-- **Live Application:** [re-inventory-v2.web.app](https://re-inventory-v2.web.app/)
+- **Live Application:** [reinventory.cervini.dev](https://reinventory.cervini.dev/)
 - **GitHub Repository:** [github.com/Cervini/REInventory](https://github.com/Cervini/REInventory)
 - **Issues:** [GitHub Issues](https://github.com/Cervini/REInventory/issues)
 

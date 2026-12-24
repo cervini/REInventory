@@ -124,6 +124,7 @@ test('Google sign-in shares the busy state and preserves existing profile handli
 test.each([
   ['auth/popup-closed-by-user', null],
   ['auth/popup-blocked', 'Your browser blocked Google sign-in. Allow pop-ups for this site and try again.'],
+  ['auth/unauthorized-domain', 'Google sign-in is not authorized for this domain yet.'],
 ])('handles Google %s without leaking Firebase errors', async (code, message) => {
   signInWithPopup.mockRejectedValue({ code });
   render(<Auth />);

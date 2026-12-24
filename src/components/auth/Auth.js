@@ -23,6 +23,8 @@ const getAuthErrorMessage = (error, action) => {
       return 'Connection failed. Check your internet connection and try again.';
     case 'auth/popup-blocked':
       return 'Your browser blocked Google sign-in. Allow pop-ups for this site and try again.';
+    case 'auth/unauthorized-domain':
+      return 'Google sign-in is not authorized for this domain yet.';
     case 'auth/account-exists-with-different-credential':
       return 'Use the sign-in method you originally used for this account.';
     case 'auth/user-disabled':
