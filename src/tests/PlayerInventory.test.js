@@ -342,6 +342,33 @@ test('gates DM character settings and wallet editing on campaign default and per
   );
   expect(screen.getByRole('button', { name: 'Inventory settings for Adventurer' })).toBeInTheDocument();
   expect(screen.getByTestId('wallet')).toHaveAttribute('data-can-edit', 'true');
+
+  // 6. Locked player character settings: DM can always edit (even if player previously opted out),
+  //    while the player still sees the settings button (to view read-only notice & leave) and can edit their coin pouch
+  rerender(
+    <PlayerInventory
+      {...props}
+      user={dmUser}
+      campaign={{ ...baseCampaign, allowDMEditCharacters: true, lockPlayerCharacterSettings: true }}
+      inventoryData={{ ...inventoryData, allowDMEdit: false }}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'Inventory settings for Adventurer' })).toHaveAttribute('title', 'Inventory settings');
+  expect(screen.getByTestId('wallet')).toHaveAttribute('data-can-edit', 'true');
+
+  rerender(
+    <PlayerInventory
+      {...props}
+      user={{ uid: 'player' }}
+      campaign={{ ...baseCampaign, allowDMEditCharacters: true, lockPlayerCharacterSettings: true }}
+      inventoryData={inventoryData}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'Inventory settings for Adventurer' })).toHaveAttribute(
+    'title',
+    'Character settings (locked by DM)'
+  );
+  expect(screen.getByTestId('wallet')).toHaveAttribute('data-can-edit', 'true');
 });
 
 test('toggles DM workspace notes from a button in the DM workspace header without an extra collapsed bar', () => {

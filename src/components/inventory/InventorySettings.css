@@ -83,6 +83,46 @@
 }
 
 .inventory-settings__fields > * + * { margin-top: 1.5rem; }
+.inventory-settings__fields:disabled { opacity: 0.78; }
+.inventory-settings__fields:disabled input,
+.inventory-settings__fields:disabled select { cursor: not-allowed; }
+.inventory-settings__membership { margin-top: 1.5rem; }
+.inventory-settings__lock-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid hsl(var(--color-accent) / 0.4);
+  border-radius: 0.375rem;
+  background-color: hsl(var(--color-accent) / 0.12);
+}
+.inventory-settings__lock-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: hsl(var(--color-accent));
+}
+.inventory-settings__lock-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.inventory-settings__lock-title {
+  margin: 0;
+  color: hsl(var(--color-accent));
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.inventory-settings__lock-description {
+  margin: 0;
+  color: hsl(var(--color-text-base));
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
 .inventory-settings__section { padding-top: 1.25rem; border-top: 1px solid hsl(var(--color-accent) / 0.15); }
 .inventory-settings__section > * + * { margin-top: 1rem; }
 

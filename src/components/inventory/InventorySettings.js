@@ -1,10 +1,10 @@
 import React, { useId, useRef, useState } from 'react';
-import { Bars3Icon, ChevronDownIcon, ChevronUpIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { Bars3Icon, ChevronDownIcon, ChevronUpIcon, LockClosedIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { db } from '../../firebase';
 import { doc, writeBatch, getDoc, getDocs, collection } from "firebase/firestore";
 import { calculateCarryingCapacity } from '../../utils/dndUtils';
-import { isDMEditAllowedForInventory } from '../../utils/inventoryActions';
+import { isDMEditAllowedForInventory, isPlayerCharacterSettingsLocked } from '../../utils/inventoryActions';
 import { KG_TO_LBS, LBS_TO_KG, resolveCharacterWeightUnit } from '../../utils/weightUtils';
 import CollapsibleSection from '../ui/CollapsibleSection';
 import useDialog from '../../hooks/useDialog';
@@ -24,7 +24,8 @@ function SortableContainerItem({
   isFirst, 
   isLast,
   isDMInventory,
-  disabled
+  disabled,
+  readOnly = false
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: container.id, disabled });
   const fieldId = useId();
@@ -45,15 +46,17 @@ function SortableContainerItem({
       <div className="inventory-settings__container-header">
         <div className="inventory-settings__container-name-group">
           {/* Drag Handle */}
-          <div 
-            {...attributes} 
-            {...listeners} 
-            className="inventory-settings__drag-handle"
-            title="Drag to Reorder"
-            aria-label={`Reorder ${container.name}`}
-          >
-            <Bars3Icon className="inventory-settings__icon" aria-hidden="true" />
-          </div>
+          {!readOnly && (
+            <div 
+              {...attributes} 
+              {...listeners} 
+              className="inventory-settings__drag-handle"
+              title="Drag to Reorder"
+              aria-label={`Reorder ${container.name}`}
+            >
+              <Bars3Icon className="inventory-settings__icon" aria-hidden="true" />
+            </div>
+          )}
           
           <input 
             type="text"
@@ -65,42 +68,44 @@ function SortableContainerItem({
           />
         </div>
 
-        <div className="inventory-settings__reorder">
-          {/* Move Up Button */}
-          <button 
-            type="button" 
-            onClick={onMoveUp} 
-            disabled={isFirst}
-            className="inventory-settings__reorder-button"
-            title="Move Up"
-            aria-label={`Move ${container.name} up`}
-          >
-            <ChevronUpIcon className="inventory-settings__icon" aria-hidden="true" />
-          </button>
+        {!readOnly && (
+          <div className="inventory-settings__reorder">
+            {/* Move Up Button */}
+            <button 
+              type="button" 
+              onClick={onMoveUp} 
+              disabled={isFirst}
+              className="inventory-settings__reorder-button"
+              title="Move Up"
+              aria-label={`Move ${container.name} up`}
+            >
+              <ChevronUpIcon className="inventory-settings__icon" aria-hidden="true" />
+            </button>
 
-          {/* Move Down Button */}
-          <button 
-            type="button" 
-            onClick={onMoveDown} 
-            disabled={isLast}
-            className="inventory-settings__reorder-button"
-            title="Move Down"
-            aria-label={`Move ${container.name} down`}
-          >
-            <ChevronDownIcon className="inventory-settings__icon" aria-hidden="true" />
-          </button>
+            {/* Move Down Button */}
+            <button 
+              type="button" 
+              onClick={onMoveDown} 
+              disabled={isLast}
+              className="inventory-settings__reorder-button"
+              title="Move Down"
+              aria-label={`Move ${container.name} down`}
+            >
+              <ChevronDownIcon className="inventory-settings__icon" aria-hidden="true" />
+            </button>
 
-          {/* Delete Button */}
-          <button 
-            type="button" 
-            onClick={() => onDeleteContainer(container.id)} 
-            className="inventory-settings__delete-container"
-            title="Delete Container"
-            aria-label={`Delete ${container.name}`}
-          >
-            <TrashIcon className="inventory-settings__icon" aria-hidden="true" />
-          </button>
-        </div>
+            {/* Delete Button */}
+            <button 
+              type="button" 
+              onClick={() => onDeleteContainer(container.id)} 
+              className="inventory-settings__delete-container"
+              title="Delete Container"
+              aria-label={`Delete ${container.name}`}
+            >
+              <TrashIcon className="inventory-settings__icon" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="inventory-settings__row">
@@ -163,7 +168,8 @@ export default function InventorySettings({
   const isOwnCharacter = currentSettings?.ownerId
     ? effectiveViewerId === currentSettings.ownerId
     : effectiveViewerId === userId;
-  const canToggleDMEdit = !isDMInventory && isOwnCharacter && !isViewerDM;
+  const isLockedByDM = !isDMInventory && isOwnCharacter && !isViewerDM && isPlayerCharacterSettingsLocked(campaign);
+  const canToggleDMEdit = !isDMInventory && isOwnCharacter && !isViewerDM && !isLockedByDM;
   const canLeaveCampaign = !isDMInventory && isOwnCharacter && !isViewerDM && effectiveViewerId === userId;
   const initialAllowDMEdit = isDMEditAllowedForInventory(currentSettings, campaign);
   const initialWeightUnit = resolveCharacterWeightUnit(currentSettings, campaign);
@@ -229,6 +235,7 @@ export default function InventorySettings({
   );
 
   const handleDragEnd = (event) => {
+    if (isLockedByDM) return;
     const { active, over } = event;
     if (active && over && active.id !== over.id) {
       setContainers((items) => {
@@ -240,6 +247,7 @@ export default function InventorySettings({
   };
 
   const handleMoveContainer = (index, direction) => {
+    if (isLockedByDM) return;
     const newIndex = index + direction;
     if (newIndex < 0 || newIndex >= containers.length) return;
     setContainers(prev => {
@@ -258,6 +266,7 @@ export default function InventorySettings({
    * @param {*} value - The new value for the field.
    */
   const handleContainerChange = (containerId, field, value) => {
+    if (isLockedByDM) return;
     setContainers(prev => 
       prev.map(c => c.id === containerId ? { ...c, [field]: value } : c)
     );
@@ -269,6 +278,7 @@ export default function InventorySettings({
    */
   // Function to add a new, temporary container to the UI
   const handleAddNewContainer = () => {
+    if (isLockedByDM) return;
     const newContainer = {
       id: `new-${crypto.randomUUID()}`,
       name: "New bag",
@@ -292,6 +302,7 @@ export default function InventorySettings({
    * @param {string} containerId - The ID of the container to delete.
    */
   const handleDeleteContainer = (containerId) => {
+    if (isLockedByDM) return;
     setPendingDelete(containerId);
   };
 
@@ -314,7 +325,7 @@ export default function InventorySettings({
    */
   const handleSave = async (e) => {
     e.preventDefault();
-    if (requestInProgress.current || !e.currentTarget.reportValidity()) return;
+    if (isLockedByDM || requestInProgress.current || !e.currentTarget.reportValidity()) return;
     setError('');
     if (!characterName.trim() || (!isDMInventory && !useCalculatedWeight && (manualMaxWeight === '' || !Number.isFinite(Number(manualMaxWeight)) || Number(manualMaxWeight) < 0))) {
       setError('Enter a name and a valid carrying capacity.');
@@ -476,15 +487,26 @@ export default function InventorySettings({
       <div ref={dialogRef} className="inventory-settings__dialog" role="dialog" aria-modal="true" aria-labelledby={`${formId}-title`} aria-busy={loading} tabIndex={-1} onClick={e => e.stopPropagation()}>
         <div className="inventory-settings__header">
           <h2 id={`${formId}-title`} className="inventory-settings__title">{isDMInventory ? 'DM Workspace Settings' : 'Character Settings'}</h2>
-          <button type="button" onClick={handleClose} disabled={loading} className="inventory-settings__close" aria-label="Close character settings" title="Close"><XMarkIcon className="inventory-settings__icon" aria-hidden="true" /></button>
+          <button type="button" data-dialog-autofocus={isLockedByDM ? true : undefined} onClick={handleClose} disabled={loading} className="inventory-settings__close" aria-label="Close character settings" title="Close"><XMarkIcon className="inventory-settings__icon" aria-hidden="true" /></button>
         </div>
         <form onSubmit={handleSave} className="inventory-settings__form">
           <div className="inventory-settings__content">
-          <fieldset disabled={loading} className="inventory-settings__fields">
+          {isLockedByDM && (
+            <div role="status" aria-labelledby={`${formId}-lock-title`} className="inventory-settings__lock-notice">
+              <LockClosedIcon className="inventory-settings__lock-icon" aria-hidden="true" />
+              <div className="inventory-settings__lock-text">
+                <p id={`${formId}-lock-title`} className="inventory-settings__lock-title">Character settings are locked by the DM</p>
+                <p className="inventory-settings__lock-description">
+                  You can&apos;t change your character settings because of a campaign setting set by your DM. Ask your DM if you need changes to your character name, carrying capacity, or bags.
+                </p>
+              </div>
+            </div>
+          )}
+          <fieldset disabled={loading || isLockedByDM} className="inventory-settings__fields">
           {/* Character Name --- */}
           <div>
             <label htmlFor={`${formId}-name`} className="inventory-settings__label">{isDMInventory ? 'Workspace name' : 'Character name'}</label>
-            <input id={`${formId}-name`} data-dialog-autofocus required type="text" value={characterName} onChange={(e) => setCharacterName(e.target.value)} className="inventory-settings__input" />
+            <input id={`${formId}-name`} data-dialog-autofocus={isLockedByDM ? undefined : true} required type="text" value={characterName} onChange={(e) => setCharacterName(e.target.value)} className="inventory-settings__input" />
           </div>
           
           {!isDMInventory && <section className="inventory-settings__section" aria-labelledby={`${formId}-capacity`}>
@@ -543,7 +565,14 @@ export default function InventorySettings({
           {!isDMInventory && <section className="inventory-settings__section" aria-labelledby={`${formId}-bags`}>
             {!isDMInventory && (
               <div className="inventory-settings__container-section">
-                <div className="inventory-settings__bags-heading"><h3 id={`${formId}-bags`} className="inventory-settings__container-title">Bags <span className="inventory-settings__count">{containers.length}</span></h3><button type="button" onClick={handleAddNewContainer} className="inventory-settings__add-container"><PlusIcon className="inventory-settings__icon" aria-hidden="true" />Add bag</button></div>
+                <div className="inventory-settings__bags-heading">
+                  <h3 id={`${formId}-bags`} className="inventory-settings__container-title">Bags <span className="inventory-settings__count">{containers.length}</span></h3>
+                  {!isLockedByDM && (
+                    <button type="button" onClick={handleAddNewContainer} className="inventory-settings__add-container">
+                      <PlusIcon className="inventory-settings__icon" aria-hidden="true" />Add bag
+                    </button>
+                  )}
+                </div>
                 {pendingDelete && <div role="alert" className="inventory-settings__confirmation"><p>Delete {containers.find(container => container.id === pendingDelete)?.name}? Its items will be permanently deleted when you save.</p><div className="inventory-settings__confirmation-actions"><button type="button" onClick={() => setPendingDelete(null)} className="inventory-settings__button inventory-settings__button--cancel">Keep bag</button><button type="button" onClick={confirmDeleteContainer} className="inventory-settings__button inventory-settings__button--danger">Delete bag</button></div></div>}
                 {containers.length === 0 && <p className="inventory-settings__empty">No bags.</p>}
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -560,7 +589,8 @@ export default function InventorySettings({
                           isFirst={index === 0}
                           isLast={index === containers.length - 1}
                           isDMInventory={isDMInventory}
-                          disabled={loading}
+                          disabled={loading || isLockedByDM}
+                          readOnly={isLockedByDM}
                         />
                       ))}
                     </div>
@@ -594,29 +624,35 @@ export default function InventorySettings({
               </div>
             </section>
           )}
-          {canLeaveCampaign && <CollapsibleSection title="Campaign membership" defaultOpen={false}>
+          </fieldset>
+          {canLeaveCampaign && (
+            <div className="inventory-settings__membership">
+              <CollapsibleSection title="Campaign membership" defaultOpen={false}>
                 <div className="inventory-settings__danger">
                   <p className="inventory-settings__danger-description">Leaving the campaign will permanently delete your character and their inventory for this campaign.</p>
-                    {confirmLeave && <div role="alert" className="inventory-settings__confirmation"><p>Leave this campaign and permanently delete this character, all bags, and all items?</p><div className="inventory-settings__confirmation-actions"><button type="button" onClick={() => setConfirmLeave(false)} className="inventory-settings__button inventory-settings__button--cancel">Keep character</button><button type="button" onClick={handleLeaveCampaign} className="inventory-settings__button inventory-settings__button--danger">{pendingAction === 'leave' ? 'Leaving...' : 'Leave campaign'}</button></div></div>}
-                    {!confirmLeave && <button
-                        type="button" 
-                        onClick={() => setConfirmLeave(true)}
-                        disabled={loading} 
-                        className="inventory-settings__leave"
-                    >
-                      Leave campaign
-                    </button>}
+                  {confirmLeave && <div role="alert" className="inventory-settings__confirmation"><p>Leave this campaign and permanently delete this character, all bags, and all items?</p><div className="inventory-settings__confirmation-actions"><button type="button" disabled={loading} onClick={() => setConfirmLeave(false)} className="inventory-settings__button inventory-settings__button--cancel">Keep character</button><button type="button" disabled={loading} onClick={handleLeaveCampaign} className="inventory-settings__button inventory-settings__button--danger">{pendingAction === 'leave' ? 'Leaving...' : 'Leave campaign'}</button></div></div>}
+                  {!confirmLeave && <button
+                    type="button" 
+                    onClick={() => setConfirmLeave(true)}
+                    disabled={loading} 
+                    className="inventory-settings__leave"
+                  >
+                    Leave campaign
+                  </button>}
                 </div>
-          </CollapsibleSection>}
-          </fieldset>
+              </CollapsibleSection>
+            </div>
+          )}
           </div>
           {error && <p role="alert" className="inventory-settings__error">{error}</p>}
           
           <div className="inventory-settings__actions">
-            <button type="button" onClick={handleClose} disabled={loading} className="inventory-settings__button inventory-settings__button--cancel">Cancel</button>
-            <button type="submit" disabled={loading || !!pendingDelete || confirmLeave} className="inventory-settings__button inventory-settings__button--save">
-              {pendingAction === 'save' ? 'Saving...' : 'Save changes'}
-            </button>
+            <button type="button" onClick={handleClose} disabled={loading} className="inventory-settings__button inventory-settings__button--cancel">{isLockedByDM ? 'Close' : 'Cancel'}</button>
+            {!isLockedByDM && (
+              <button type="submit" disabled={loading || !!pendingDelete || confirmLeave} className="inventory-settings__button inventory-settings__button--save">
+                {pendingAction === 'save' ? 'Saving...' : 'Save changes'}
+              </button>
+            )}
           </div>
         </form>
       </div>

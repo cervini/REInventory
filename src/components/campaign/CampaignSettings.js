@@ -142,8 +142,11 @@ export default function CampaignSettings({
   const [playerOrder, setPlayerOrder] = useState(initialOrder);
   const [visiblePlayers, setVisiblePlayers] = useState(campaign.layout?.visible || {});
   const [lootEnabled, setLootEnabled] = useState(campaign.layout?.lootEnabled !== false);
+  const [lockPlayerCharacterSettings, setLockPlayerCharacterSettings] = useState(
+    Boolean(campaign.lockPlayerCharacterSettings)
+  );
   const [allowDMEditCharacters, setAllowDMEditCharacters] = useState(
-    Boolean(campaign.allowDMEditCharacters)
+    Boolean(campaign.allowDMEditCharacters || campaign.lockPlayerCharacterSettings)
   );
   const [playerToRemove, setPlayerToRemove] = useState(null);
 
@@ -354,8 +357,17 @@ export default function CampaignSettings({
         );
       }
 
-      if (hasPartyData || allowDMEditCharacters !== Boolean(campaign.allowDMEditCharacters)) {
-        updatePayload.allowDMEditCharacters = allowDMEditCharacters;
+      const effectiveAllowDMEdit = lockPlayerCharacterSettings || allowDMEditCharacters;
+      if (
+        hasPartyData ||
+        effectiveAllowDMEdit !== Boolean(campaign.allowDMEditCharacters) ||
+        lockPlayerCharacterSettings
+      ) {
+        updatePayload.allowDMEditCharacters = effectiveAllowDMEdit;
+      }
+
+      if (lockPlayerCharacterSettings !== Boolean(campaign.lockPlayerCharacterSettings)) {
+        updatePayload.lockPlayerCharacterSettings = lockPlayerCharacterSettings;
       }
 
       await updateDoc(campaignDocRef, updatePayload);
@@ -719,18 +731,51 @@ export default function CampaignSettings({
                   <input
                     type="checkbox"
                     checked={allowDMEditCharacters}
-                    onChange={(e) => setAllowDMEditCharacters(e.target.checked)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setAllowDMEditCharacters(checked);
+                      if (!checked) {
+                        setLockPlayerCharacterSettings(false);
+                      }
+                    }}
                     disabled={loading}
                     className="campaign-settings__checkbox"
                   />
                   <div className="campaign-settings__loot-text">
                     <span className="campaign-settings__loot-title">Allow DM to edit player characters</span>
                     <span className="campaign-settings__hint" style={{ margin: 0 }}>
-                      Lets the DM edit character settings, bags, and coin pouches by default. Players can override this in their character settings.
+                      {lockPlayerCharacterSettings
+                        ? 'Enabled while player character settings are locked to the DM.'
+                        : 'Lets the DM edit character settings, bags, and coin pouches by default. Players can override this in their character settings.'}
                     </span>
                   </div>
                   <span className="campaign-settings__loot-badge" aria-hidden="true">
                     {allowDMEditCharacters ? 'Enabled' : 'Disabled'}
+                  </span>
+                </label>
+
+                <label className="campaign-settings__loot-toggle campaign-settings__loot-toggle--sub">
+                  <input
+                    type="checkbox"
+                    checked={lockPlayerCharacterSettings}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setLockPlayerCharacterSettings(checked);
+                      if (checked) {
+                        setAllowDMEditCharacters(true);
+                      }
+                    }}
+                    disabled={loading}
+                    className="campaign-settings__checkbox"
+                  />
+                  <div className="campaign-settings__loot-text">
+                    <span className="campaign-settings__loot-title">Prevent players from changing character settings</span>
+                    <span className="campaign-settings__hint" style={{ margin: 0 }}>
+                      Only the DM can change character names, carrying capacity, and bags. Players can still view settings and leave the campaign, and are told the DM enabled this setting.
+                    </span>
+                  </div>
+                  <span className="campaign-settings__loot-badge" aria-hidden="true">
+                    {lockPlayerCharacterSettings ? 'Locked' : 'Unlocked'}
                   </span>
                 </label>
 

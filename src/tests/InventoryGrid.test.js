@@ -352,6 +352,72 @@ test('closes open character settings dialog immediately if player revokes DM edi
   expect(toast.error).toHaveBeenCalledWith('You no longer have permission to edit this character.');
 });
 
+test('switches an open player Character Settings dialog into read-only DM-locked mode in real time when the DM locks settings', () => {
+  const baseInventories = {
+    'player-1': {
+      ownerId: 'player-1',
+      characterName: 'Hero',
+      totalMaxWeight: 100,
+      trayItems: [],
+      containers: {},
+    },
+  };
+  const baseStore = {
+    inventories: baseInventories,
+    isLoading: false,
+    setInventoriesOptimistic: jest.fn(),
+    fetchCampaign: jest.fn(),
+    clearCampaign: jest.fn(),
+    createLootPile: jest.fn(),
+    toggleLootPileVisibility: jest.fn(),
+    createMerchant: jest.fn(),
+    deleteMerchant: jest.fn(),
+  };
+
+  useCampaignStore.mockReturnValue({
+    ...baseStore,
+    campaignData: {
+      id: 'camp-1',
+      dmId: 'dm-1',
+      players: ['dm-1', 'player-1'],
+      layout: { order: ['dm-1', 'player-1'], visible: { 'dm-1': true, 'player-1': true } },
+    },
+  });
+
+  const { rerender } = render(
+    <InventoryGrid campaignId="camp-1" user={{ uid: 'player-1' }} userProfile={{ displayName: 'Hero' }} />
+  );
+
+  userEvent.click(screen.getByRole('button', { name: 'Inventory settings for Hero' }));
+  expect(screen.getByRole('dialog', { name: 'Character Settings' })).toBeInTheDocument();
+  expect(screen.getByLabelText('Character name')).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+
+  // DM locks player character settings while player has the dialog open
+  useCampaignStore.mockReturnValue({
+    ...baseStore,
+    campaignData: {
+      id: 'camp-1',
+      dmId: 'dm-1',
+      allowDMEditCharacters: true,
+      lockPlayerCharacterSettings: true,
+      players: ['dm-1', 'player-1'],
+      layout: { order: ['dm-1', 'player-1'], visible: { 'dm-1': true, 'player-1': true } },
+    },
+  });
+
+  rerender(
+    <InventoryGrid campaignId="camp-1" user={{ uid: 'player-1' }} userProfile={{ displayName: 'Hero' }} />
+  );
+
+  expect(screen.getByRole('dialog', { name: 'Character Settings' })).toBeInTheDocument();
+  expect(
+    screen.getByRole('status', { name: 'Character settings are locked by the DM' })
+  ).toHaveTextContent(/setting set by your DM/i);
+  expect(screen.getByLabelText('Character name')).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+});
+
 test('reflects campaign default kg unit on every item for DM and default players, and lbs only for a player who switched to lbs', () => {
   const sword = { id: 'sword-1', name: 'Longsword', type: 'Weapon', weight: '3 lbs', w: 1, h: 3 };
   const kgCampaign = {

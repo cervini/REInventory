@@ -25,6 +25,7 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
   const [campaignName, setCampaignName] = useState('');
   const [campaignTheme, setCampaignTheme] = useState(DEFAULT_CAMPAIGN_THEME);
   const [defaultWeightUnit, setDefaultWeightUnit] = useState('lbs');
+  const [characterSettingsAccess, setCharacterSettingsAccess] = useState('players');
   const [joinCode, setJoinCode] = useState(initialJoinCode || '');
   const [myCampaigns, setMyCampaigns] = useState([]);
   const [search, setSearch] = useState('');
@@ -161,6 +162,11 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
         name: campaignName.trim(),
         theme: resolveCampaignThemeId(campaignTheme),
         ...(defaultWeightUnit === 'kg' ? { defaultWeightUnit: 'kg' } : {}),
+        ...(characterSettingsAccess === 'dm_and_players'
+          ? { allowDMEditCharacters: true }
+          : characterSettingsAccess === 'dm_only'
+          ? { allowDMEditCharacters: true, lockPlayerCharacterSettings: true }
+          : {}),
         players: [currentUser.uid],
         layout: {
           order: [currentUser.uid],
@@ -458,6 +464,21 @@ export default function CampaignSelector({ onCampaignSelected, initialJoinCode =
               >
                 <option value="lbs">Pounds (lbs)</option>
                 <option value="kg">Kilograms (kg)</option>
+              </select>
+            </div>
+            <div className="campaign-selector__unit-field">
+              <label className="campaign-selector__label" htmlFor="campaign-character-settings">Character settings</label>
+              <select
+                id="campaign-character-settings"
+                name="characterSettingsAccess"
+                disabled={loading}
+                value={characterSettingsAccess}
+                onChange={event => setCharacterSettingsAccess(event.target.value)}
+                className="campaign-selector__input"
+              >
+                <option value="players">Players manage their own (default)</option>
+                <option value="dm_and_players">Players and DM can edit</option>
+                <option value="dm_only">DM only (players cannot change settings)</option>
               </select>
             </div>
             <div className="campaign-selector__theme-field">

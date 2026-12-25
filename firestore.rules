@@ -11,6 +11,8 @@ rules_version = '2';
 //   - dmId (string, immutable on update), name (string), players (list <= 50),
 //     theme (optional enum), defaultBackpackSize (optional map), defaultWeightUnit (optional 'lbs'|'kg'),
 //     allowDMEditCharacters (optional bool, campaign default for DM character editing),
+//     lockPlayerCharacterSettings (optional bool; when true, requires allowDMEditCharacters == true,
+//       grants DM edit access regardless of allowDMEdit, and locks character settings & bag structure for players),
 //     currencyConfig (optional map), layout (optional map)
 //   - /campaigns/{campaignId}/inventories/{inventoryId}:
 //     - ownerId (string, immutable on update), characterName (string <= 120),
@@ -147,8 +149,13 @@ service cloud.firestore {
       }
 
       function hasValidCampaignDefaults(data) {
-        return (!('defaultWeightUnit' in data) || data.defaultWeightUnit in ['lbs', 'kg'])
+        return (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 200))
+          && (!('defaultWeightUnit' in data) || data.defaultWeightUnit in ['lbs', 'kg'])
           && (!('allowDMEditCharacters' in data) || data.allowDMEditCharacters is bool)
+          && (!('lockPlayerCharacterSettings' in data) || (
+            data.lockPlayerCharacterSettings is bool
+            && (!data.lockPlayerCharacterSettings || ('allowDMEditCharacters' in data && data.allowDMEditCharacters == true))
+          ))
           && (!('currencyConfig' in data) || (
             data.currencyConfig is map
             && data.currencyConfig.enabled is bool
@@ -212,6 +219,18 @@ service cloud.firestore {
         return request.auth.uid == campaign.dmId || request.auth.uid in campaign.players;
       }
 
+      function isPlayerSettingsLocked() {
+        let campaign = parentCampaign();
+        return 'lockPlayerCharacterSettings' in campaign
+          && campaign.lockPlayerCharacterSettings == true;
+      }
+
+      function isPlayerSettingsLockedAfter() {
+        let campaign = parentCampaignAfter();
+        return 'lockPlayerCharacterSettings' in campaign
+          && campaign.lockPlayerCharacterSettings == true;
+      }
+
       function validInventorySize() {
         return (!('trayItems' in request.resource.data) || (request.resource.data.trayItems is list && request.resource.data.trayItems.size() <= 200))
           && (!('equippedItems' in request.resource.data) || (request.resource.data.equippedItems is list && request.resource.data.equippedItems.size() <= 100))
@@ -247,9 +266,41 @@ service cloud.firestore {
         }
 
         function canDMEditPlayerCharacter() {
-          return ('allowDMEdit' in resource.data && resource.data.allowDMEdit is bool)
-            ? resource.data.allowDMEdit
-            : ('allowDMEditCharacters' in parentCampaign() && parentCampaign().allowDMEditCharacters == true);
+          return isPlayerSettingsLocked()
+            || (
+              ('allowDMEdit' in resource.data && resource.data.allowDMEdit is bool)
+                ? resource.data.allowDMEdit
+                : ('allowDMEditCharacters' in parentCampaign() && parentCampaign().allowDMEditCharacters == true)
+            );
+        }
+
+        function isValidLockedPlayerInitialInventory() {
+          let campaign = parentCampaignAfter();
+          let expectedUnit = ('defaultWeightUnit' in campaign && campaign.defaultWeightUnit == 'kg') ? 'kg' : 'lbs';
+          return request.resource.data.keys().hasOnly(['characterName', 'ownerId', 'trayItems', 'totalMaxWeight', 'weightUnit', 'currency'])
+            && request.resource.data.totalMaxWeight == 100
+            && request.resource.data.weightUnit == expectedUnit
+            && request.resource.data.currency == {'gp': 0, 'sp': 0, 'cp': 0};
+        }
+
+        function isAllowedPlayerInventoryUpdate() {
+          let changed = request.resource.data.diff(resource.data).affectedKeys();
+          return isPlayerInCampaign()
+            && request.auth.uid == inventoryId
+            && ownerIdUnchanged()
+            && (
+              !isPlayerSettingsLocked()
+              || !changed.hasAny([
+                'characterName',
+                'totalMaxWeight',
+                'weightUnit',
+                'weightUnitCustomized',
+                'strength',
+                'size',
+                'useCalculatedWeight',
+                'allowDMEdit'
+              ])
+            );
         }
 
         function isAllowedDMInventoryUpdate() {
@@ -273,12 +324,17 @@ service cloud.firestore {
 
         allow create: if isLoggedIn() && validInventorySize() && (
           isSubcollectionDMAfter() ||
-          (isPlayerInCampaignAfter() && request.auth.uid == inventoryId && (!('ownerId' in request.resource.data) || request.resource.data.ownerId == request.auth.uid))
+          (
+            isPlayerInCampaignAfter()
+            && request.auth.uid == inventoryId
+            && (!('ownerId' in request.resource.data) || request.resource.data.ownerId == request.auth.uid)
+            && (!isPlayerSettingsLockedAfter() || isValidLockedPlayerInitialInventory())
+          )
         );
 
         allow update: if isLoggedIn() && validInventorySize() && (
           isAllowedDMInventoryUpdate() ||
-          (isPlayerInCampaign() && request.auth.uid == inventoryId && ownerIdUnchanged()) ||
+          isAllowedPlayerInventoryUpdate() ||
           (
             isPlayerInCampaign()
             && inventoryId == 'public-loot'
@@ -293,26 +349,76 @@ service cloud.firestore {
 
         allow delete: if isLoggedIn() && (
           isSubcollectionDM() ||
-          (isPlayerInCampaign() && request.auth.uid == inventoryId)
+          (
+            isPlayerInCampaign()
+            && request.auth.uid == inventoryId
+            && (!isPlayerSettingsLocked() || !(request.auth.uid in parentCampaignAfter().players))
+          )
         );
 
         // --- Nested Containers Sub-collection ---
         match /containers/{containerId} {
+          function isValidLockedPlayerInitialBackpack() {
+            let campaign = parentCampaignAfter();
+            let expectedWidth = ('defaultBackpackSize' in campaign && campaign.defaultBackpackSize is map && 'width' in campaign.defaultBackpackSize)
+              ? campaign.defaultBackpackSize.width
+              : 10;
+            let expectedHeight = ('defaultBackpackSize' in campaign && campaign.defaultBackpackSize is map && 'height' in campaign.defaultBackpackSize)
+              ? campaign.defaultBackpackSize.height
+              : 5;
+            return !exists(/databases/$(database)/documents/campaigns/$(campaignId)/inventories/$(inventoryId))
+              && containerId == 'backpack'
+              && request.resource.data.keys().hasOnly(['name', 'gridItems', 'gridWidth', 'gridHeight', 'trackWeight'])
+              && request.resource.data.name == 'Backpack'
+              && request.resource.data.gridItems.size() == 0
+              && request.resource.data.gridWidth == expectedWidth
+              && request.resource.data.gridHeight == expectedHeight
+              && request.resource.data.trackWeight == true;
+          }
+
           allow read: if isLoggedIn() && isPlayerInCampaign();
 
           allow create: if isLoggedIn() && validContainerSize() && (
             isSubcollectionDMAfter() ||
-            (isPlayerInCampaignAfter() && (request.auth.uid == inventoryId || inventoryId == 'public-loot'))
+            (
+              isPlayerInCampaignAfter()
+              && (
+                inventoryId == 'public-loot'
+                || (
+                  request.auth.uid == inventoryId
+                  && (!isPlayerSettingsLockedAfter() || isValidLockedPlayerInitialBackpack())
+                )
+              )
+            )
           );
 
           allow update: if isLoggedIn() && validContainerSize() && (
             isSubcollectionDM() ||
-            (isPlayerInCampaign() && (request.auth.uid == inventoryId || inventoryId == 'public-loot'))
+            (
+              isPlayerInCampaign()
+              && (
+                inventoryId == 'public-loot'
+                || (
+                  request.auth.uid == inventoryId
+                  && (
+                    !isPlayerSettingsLocked()
+                    || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['name', 'gridWidth', 'gridHeight', 'trackWeight', 'order'])
+                  )
+                )
+              )
+            )
           );
 
           allow delete: if isLoggedIn() && (
             isSubcollectionDM() ||
-            (isPlayerInCampaign() && request.auth.uid == inventoryId)
+            (
+              isPlayerInCampaign()
+              && request.auth.uid == inventoryId
+              && (
+                !isPlayerSettingsLocked()
+                || !existsAfter(/databases/$(database)/documents/campaigns/$(campaignId)/inventories/$(inventoryId))
+              )
+            )
           );
         }
       }

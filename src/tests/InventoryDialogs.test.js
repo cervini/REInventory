@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import AddItem from '../components/items/AddItem';
 import InventorySettings from '../components/inventory/InventorySettings';
-import { doc, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, getDocs, writeBatch } from 'firebase/firestore';
 
 jest.mock('../firebase', () => ({ db: {} }));
 jest.mock('firebase/firestore', () => ({ doc: jest.fn(), writeBatch: jest.fn(), getDoc: jest.fn(), getDocs: jest.fn(), collection: jest.fn() }));
@@ -181,6 +181,92 @@ test('players can opt in or out of DM character editing, while the DM cannot see
   const dmWrite = batch.update.mock.calls.find(([reference]) => reference.endsWith('/player'))[1];
   expect(dmWrite.characterName).toBe('Lyra the Brave');
   expect(dmWrite).not.toHaveProperty('allowDMEdit');
+});
+
+test('shows DM-locked notice and disables character settings for players while allowing Leave Campaign and full DM editing', async () => {
+  const lockedCampaign = {
+    id: 'preview',
+    dmId: 'dm',
+    allowDMEditCharacters: true,
+    lockPlayerCharacterSettings: true,
+  };
+  const onLeaveCampaign = jest.fn();
+  const onPlayerClose = jest.fn();
+  getDoc.mockResolvedValue({
+    data: () => ({
+      players: ['dm', 'player'],
+      layout: { order: ['dm', 'player'], visible: { dm: true, player: true } },
+    }),
+  });
+  getDocs.mockResolvedValue({
+    forEach: (cb) => cb({ ref: 'campaigns/preview/inventories/player/containers/pack' }),
+  });
+
+  const { container, unmount } = render(
+    <InventorySettings
+      campaignId="preview"
+      campaign={lockedCampaign}
+      viewerId="player"
+      userId="player"
+      currentSettings={{ ...settings, ownerId: 'player' }}
+      onClose={onPlayerClose}
+      onLeaveCampaign={onLeaveCampaign}
+    />
+  );
+
+  // Player is explicitly told why they cannot change settings (because of a setting the DM set)
+  const lockNotice = screen.getByRole('status', { name: 'Character settings are locked by the DM' });
+  expect(lockNotice).toHaveTextContent(/locked by the DM/i);
+  expect(lockNotice).toHaveTextContent(/setting set by your DM/i);
+
+  // Editable fields and bag actions are locked/hidden
+  expect(container.querySelector('.inventory-settings__fields')).toBeDisabled();
+  expect(screen.getByLabelText('Character name')).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Add bag' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Delete Backpack' })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Allow DM to edit character')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Close' })).toBeEnabled();
+
+  // Submitting the form directly is blocked and makes no Firestore writes
+  fireEvent.submit(container.querySelector('form'));
+  expect(batch.commit).not.toHaveBeenCalled();
+
+  // Player can still open Campaign membership and leave the campaign
+  userEvent.click(screen.getByRole('button', { name: 'Campaign membership' }));
+  userEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
+  userEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
+
+  await waitFor(() => expect(onLeaveCampaign).toHaveBeenCalledTimes(1));
+  expect(batch.delete).toHaveBeenCalledWith('campaigns/preview/inventories/player/containers/pack');
+  expect(batch.delete).toHaveBeenCalledWith('campaigns/preview/inventories/player');
+  unmount();
+
+  // DM opening the same character can still edit and save everything
+  batch.commit.mockClear();
+  batch.update.mockClear();
+  const onDMClose = jest.fn();
+  render(
+    <InventorySettings
+      campaignId="preview"
+      campaign={lockedCampaign}
+      viewerId="dm"
+      userId="player"
+      currentSettings={{ ...settings, ownerId: 'player', allowDMEdit: false }}
+      onClose={onDMClose}
+    />
+  );
+
+  expect(screen.queryByText(/locked by the DM/i)).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Character name')).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Add bag' })).toBeEnabled();
+  userEvent.clear(screen.getByLabelText('Character name'));
+  userEvent.type(screen.getByLabelText('Character name'), 'DM Assigned Hero');
+  userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(onDMClose).toHaveBeenCalledTimes(1));
+  const dmWrite = batch.update.mock.calls.find(([reference]) => reference.endsWith('/player'))[1];
+  expect(dmWrite.characterName).toBe('DM Assigned Hero');
 });
 
 test('closing the icon picker with Escape keeps the item draft open', () => {

@@ -339,6 +339,11 @@
   cursor: pointer;
 }
 
+.campaign-settings__loot-toggle--sub {
+  margin-left: 1rem;
+  border-left: 3px solid hsl(var(--color-accent) / 0.45);
+}
+
 .campaign-settings__loot-text {
   display: flex;
   flex-direction: column;

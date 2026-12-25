@@ -61,6 +61,9 @@ export function buildInventoryExport({ campaign, inventories = {}, isDM = false,
       ...(typeof campaign?.allowDMEditCharacters === 'boolean'
         ? { allowDMEditCharacters: campaign.allowDMEditCharacters }
         : {}),
+      ...(typeof campaign?.lockPlayerCharacterSettings === 'boolean'
+        ? { lockPlayerCharacterSettings: campaign.lockPlayerCharacterSettings }
+        : {}),
       ...(isDM && campaign?.defaultBackpackSize ? { defaultBackpackSize: campaign.defaultBackpackSize } : {}),
     },
     inventories: exportedInventories,

@@ -166,6 +166,84 @@ test('configures single decimal currency (Eurodollars) and party layout in unifi
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
+test('toggling player character settings lock automatically enables DM editing and clears cleanly when DM editing is turned off', async () => {
+  const onClose = jest.fn();
+  const { unmount } = render(
+    <CampaignSettings
+      campaign={{
+        id: 'camp-lock',
+        name: 'Iron Rules',
+        dmId: 'dm-1',
+        players: ['dm-1', 'p-1'],
+        layout: { order: ['dm-1', 'p-1'], visible: { 'dm-1': true, 'p-1': true }, lootEnabled: true },
+      }}
+      onClose={onClose}
+    />
+  );
+
+  userEvent.click(screen.getByRole('tab', { name: /Party & Layout/i }));
+  const dmEditCheckbox = screen.getByRole('checkbox', { name: /Allow DM to edit player characters/i });
+  const lockPlayersCheckbox = screen.getByRole('checkbox', { name: /Prevent players from changing character settings/i });
+
+  expect(dmEditCheckbox).not.toBeChecked();
+  expect(lockPlayersCheckbox).not.toBeChecked();
+
+  // Checking "Prevent players from changing character settings" auto-enables DM editing
+  userEvent.click(lockPlayersCheckbox);
+  expect(lockPlayersCheckbox).toBeChecked();
+  expect(dmEditCheckbox).toBeChecked();
+
+  userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(updateDoc).toHaveBeenCalledWith(
+      { path: 'campaigns/camp-lock' },
+      expect.objectContaining({
+        allowDMEditCharacters: true,
+        lockPlayerCharacterSettings: true,
+      })
+    )
+  );
+  unmount();
+
+  // Unchecking DM editing on an already-locked campaign also unlocks player character settings
+  updateDoc.mockClear();
+  render(
+    <CampaignSettings
+      campaign={{
+        id: 'camp-lock',
+        name: 'Iron Rules',
+        dmId: 'dm-1',
+        allowDMEditCharacters: true,
+        lockPlayerCharacterSettings: true,
+        players: ['dm-1', 'p-1'],
+        layout: { order: ['dm-1', 'p-1'], visible: { 'dm-1': true, 'p-1': true }, lootEnabled: true },
+      }}
+      onClose={jest.fn()}
+    />
+  );
+
+  userEvent.click(screen.getByRole('tab', { name: /Party & Layout/i }));
+  const dmEditLocked = screen.getByRole('checkbox', { name: /Allow DM to edit player characters/i });
+  const lockPlayersLocked = screen.getByRole('checkbox', { name: /Prevent players from changing character settings/i });
+  expect(dmEditLocked).toBeChecked();
+  expect(lockPlayersLocked).toBeChecked();
+
+  userEvent.click(dmEditLocked);
+  expect(dmEditLocked).not.toBeChecked();
+  expect(lockPlayersLocked).not.toBeChecked();
+
+  userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(updateDoc).toHaveBeenCalledWith(
+      { path: 'campaigns/camp-lock' },
+      expect.objectContaining({
+        allowDMEditCharacters: false,
+        lockPlayerCharacterSettings: false,
+      })
+    )
+  );
+});
+
 test('falls back to 10x5 when defaultBackpackSize is missing and rejects out-of-bounds dimensions', () => {
   render(<CampaignSettings campaign={{ id: 'camp-1', name: 'Lost Mines' }} onClose={jest.fn()} />);
 

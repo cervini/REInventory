@@ -6,7 +6,11 @@ import Wallet from './Wallet';
 import WeightCounter from './WeightCounter';
 import InventoryNotes from '../notes/InventoryNotes';
 import { normalizeCurrencyConfig } from '../../utils/currencyUtils';
-import { canEditCharacterSettings } from '../../utils/inventoryActions';
+import {
+  canEditCharacterSettings,
+  canEditCharacterWallet,
+  canOpenCharacterSettings,
+} from '../../utils/inventoryActions';
 import { parseItemWeightToLbs, resolveCharacterWeightUnit } from '../../utils/weightUtils';
 import './InventoryGrid.css';
 
@@ -315,6 +319,9 @@ export default function PlayerInventory({
 
   const isMyInventory = user.uid === inventoryData.ownerId;
   const canEditCharacter = canEditCharacterSettings({ user, playerId, inventoryData, campaign });
+  const canOpenSettings = canOpenCharacterSettings({ user, playerId, inventoryData, campaign });
+  const canEditWallet = canEditCharacterWallet({ user, playerId, inventoryData, campaign });
+  const isSettingsLockedByDM = canOpenSettings && !canEditCharacter;
   const characterName = inventoryData.characterName || playerProfiles[playerId]?.displayName || 'Unnamed character';
   const currencyConfig = normalizeCurrencyConfig(campaign?.currencyConfig);
   const characterWeightUnit = resolveCharacterWeightUnit(inventoryData, campaign);
@@ -349,7 +356,7 @@ export default function PlayerInventory({
                 <ChevronDownIcon className="inventory-notes__chevron" aria-hidden="true" />
               </button>
             )}
-            {canEditCharacter && (
+            {canOpenSettings && (
               <button
                 type="button"
                 onClick={() => setEditingSettings({
@@ -359,7 +366,7 @@ export default function PlayerInventory({
                 })}
                 className="inventory-grid__player-action"
                 aria-label={`Inventory settings for ${characterName}`}
-                title="Inventory settings"
+                title={isSettingsLockedByDM ? 'Character settings (locked by DM)' : 'Inventory settings'}
               >
                 <Cog6ToothIcon className="inventory-grid__player-action-icon" aria-hidden="true" />
               </button>
@@ -375,7 +382,7 @@ export default function PlayerInventory({
                       inventoryId={playerId}
                       currency={inventoryData.currency}
                       currencyConfig={campaign?.currencyConfig}
-                      canEdit={canEditCharacter}
+                      canEdit={canEditWallet}
                     />
                   </div>
                 )}

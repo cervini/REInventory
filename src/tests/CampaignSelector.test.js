@@ -321,6 +321,27 @@ test('creates a campaign with Kilograms selected as the default weight unit', as
   });
 });
 
+test('creates a campaign with DM-only character settings enabled on creation', async () => {
+  const batch = { set: jest.fn(), update: jest.fn(), delete: jest.fn(), commit: jest.fn().mockResolvedValue() };
+  writeBatch.mockReturnValue(batch);
+  const onCampaignSelected = await renderCampaigns([]);
+
+  userEvent.type(screen.getByLabelText('Campaign name'), 'Strict Campaign');
+  userEvent.selectOptions(screen.getByLabelText('Character settings'), 'dm_only');
+  userEvent.click(screen.getByRole('button', { name: 'Create campaign', exact: true }));
+
+  await waitFor(() => expect(onCampaignSelected).toHaveBeenCalledWith('ancient-dragon-keeper'));
+  expect(batch.set).toHaveBeenNthCalledWith(1, { path: 'campaigns/ancient-dragon-keeper' }, {
+    dmId: 'player',
+    name: 'Strict Campaign',
+    theme: 'fantasy',
+    allowDMEditCharacters: true,
+    lockPlayerCharacterSettings: true,
+    players: ['player'],
+    layout: { order: ['player'], visible: { player: true } },
+  });
+});
+
 test('creation locks duplicate requests and does not show a join progress label', async () => {
   let finishLookup;
   getDoc.mockImplementation(() => new Promise(resolve => { finishLookup = resolve; }));

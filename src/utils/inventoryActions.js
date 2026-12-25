@@ -73,12 +73,24 @@ export function createCampaignBatchUpdater(db, campaignId) {
 }
 
 /**
+ * Whether the DM has locked character settings so players cannot modify their
+ * own character name, carrying capacity, or bags.
+ */
+export function isPlayerCharacterSettingsLocked(campaign) {
+  return Boolean(campaign?.lockPlayerCharacterSettings);
+}
+
+/**
  * Resolves whether the campaign's DM is permitted to edit a player's character
- * settings, bags, and coin pouch. Per-character `allowDMEdit` (true/false)
- * overrides the campaign-level `allowDMEditCharacters` default (off by default).
+ * settings, bags, and coin pouch. When player character settings are locked to
+ * the DM, DM editing is always enabled; otherwise per-character `allowDMEdit`
+ * (true/false) overrides the campaign-level `allowDMEditCharacters` default.
  */
 export function isDMEditAllowedForInventory(inventoryData, campaign) {
   if (!inventoryData) return false;
+  if (isPlayerCharacterSettingsLocked(campaign)) {
+    return true;
+  }
   if (typeof inventoryData.allowDMEdit === 'boolean') {
     return inventoryData.allowDMEdit;
   }
@@ -86,12 +98,41 @@ export function isDMEditAllowedForInventory(inventoryData, campaign) {
 }
 
 /**
- * Determines whether `user` can edit character settings and coin pouch for `playerId`.
- * - The DM workspace itself never exposes character settings or a coin pouch.
- * - An owner can always edit their own character (including DM-created NPC characters).
- * - The DM can edit a joined player's character when `isDMEditAllowedForInventory` is true.
+ * Determines whether `user` can edit character settings (name, capacity, bags) for `playerId`.
+ * - The DM workspace itself never exposes character settings.
+ * - The DM can edit DM-owned NPC characters and any joined player's character when
+ *   `isDMEditAllowedForInventory` is true.
+ * - A non-DM owner can edit their own character unless `lockPlayerCharacterSettings` is enabled.
  */
 export function canEditCharacterSettings({ user, playerId, inventoryData, campaign }) {
+  if (!user?.uid || !inventoryData) return false;
+  if (campaign?.dmId && campaign.dmId === playerId) return false;
+  if (campaign?.dmId && campaign.dmId === user.uid) {
+    return user.uid === inventoryData.ownerId || isDMEditAllowedForInventory(inventoryData, campaign);
+  }
+  if (user.uid === inventoryData.ownerId) {
+    return !isPlayerCharacterSettingsLocked(campaign);
+  }
+  return false;
+}
+
+/**
+ * Determines whether `user` can open the Character Settings dialog for `playerId`.
+ * Owners can always open their own Character Settings (in read-only mode when locked by the DM,
+ * so they can see why editing is disabled and still access "Leave campaign").
+ */
+export function canOpenCharacterSettings({ user, playerId, inventoryData, campaign }) {
+  if (!user?.uid || !inventoryData) return false;
+  if (campaign?.dmId && campaign.dmId === playerId) return false;
+  if (user.uid === inventoryData.ownerId) return true;
+  return canEditCharacterSettings({ user, playerId, inventoryData, campaign });
+}
+
+/**
+ * Determines whether `user` can edit the coin pouch (Wallet) for `playerId`.
+ * Owners can always manage their own coin pouch even when character settings are locked by the DM.
+ */
+export function canEditCharacterWallet({ user, playerId, inventoryData, campaign }) {
   if (!user?.uid || !inventoryData) return false;
   if (campaign?.dmId && campaign.dmId === playerId) return false;
   if (user.uid === inventoryData.ownerId) return true;

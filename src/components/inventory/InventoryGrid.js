@@ -23,7 +23,7 @@ import CampaignSettings from '../campaign/CampaignSettings';
 import { deductCurrency, normalizeCurrencyConfig, formatCpToCost, resolveItemUnitCost } from '../../utils/currencyUtils';
 import { buildExportFilename, buildInventoryExport, downloadJsonFile } from '../../utils/exportUtils';
 import { buildCompendiumItem } from '../../utils/itemUtils';
-import { canEditCharacterSettings, clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder, placeItemsIntoInventory } from '../../utils/inventoryActions';
+import { canOpenCharacterSettings, clonePlayerInventories, createCampaignBatchUpdater, getTrayHolder, placeItemsIntoInventory } from '../../utils/inventoryActions';
 import { resolveViewerWeightUnit } from '../../utils/weightUtils';
 import { useMerchantQuickBuy } from '../../hooks/useMerchantQuickBuy';
 import './InventoryGrid.css';
@@ -262,7 +262,7 @@ export default function InventoryGrid({ campaignId, user, userProfile, onLeaveCa
     const liveInventory = inventories?.[editingSettings.playerId];
     if (
       liveInventory &&
-      !canEditCharacterSettings({
+      !canOpenCharacterSettings({
         user,
         playerId: editingSettings.playerId,
         inventoryData: liveInventory,
